@@ -61,8 +61,9 @@ router.post("/tip", auth, requireUser, async (req, res) => {
   // necesita para recuperar el apoyo que sí quedó registrado.
   let clientMessageId = null;
   try {
-    const { creatorId, amount, tier, message, anonymous } = req.body;
-    clientMessageId = parseClientMessageId(req.body.clientMessageId);
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    const { creatorId, amount, tier, message, anonymous } = body;
+    clientMessageId = parseClientMessageId(body.clientMessageId);
 
     if (!mongoose.isValidObjectId(creatorId)) {
       return res.status(400).json({ error: "ID de creador inválido" });

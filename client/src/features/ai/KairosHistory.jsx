@@ -118,9 +118,10 @@ export default function KairosHistory() {
 
   async function publishItem(item) {
     if (!item?._id || busy) return;
-    const content = item.kind === "script"
+    const rawContent = item.kind === "script"
       ? item.result?.trim()
-      : `${item.kind === "image" ? "Imagen" : "Video"} generado con Kairos: ${item.prompt || "sin prompt"}`;
+      : `${item.kind === "image" ? "Imagen generada" : "Video generado"} con Kairos: ${item.prompt || "sin prompt"}`;
+    const content = rawContent ? rawContent.slice(0, 2000).trim() : "";
     if (!content) {
       setActionError("Este resultado no tiene contenido publicable.");
       return;
@@ -136,7 +137,7 @@ export default function KairosHistory() {
       await createPost(content, item.kind === "script" ? {
         lineage: { tool: "kairos-script", aiGenerated: true }
       } : {
-        media: { url: item.preview, type: item.kind, alt: item.prompt || "Generación Kairos" },
+        media: { url: item.preview, type: item.kind, alt: String(item.prompt || "Generación Kairos").trim().slice(0, 500) },
         lineage: { tool: `kairos-${item.kind}`, aiGenerated: true }
       });
       setItems((current) => current.map((entry) => entry.kind === item.kind && entry._id === item._id ? { ...entry, published: true } : entry));

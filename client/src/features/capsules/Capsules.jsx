@@ -73,6 +73,7 @@ export default function Capsules() {
   const [newMessage, setNewMessage] = useState("");
   const [inviteUsername, setInviteUsername] = useState("");
   const [confirming, setConfirming] = useState("");
+  const [confirmDeleteId, setConfirmDeleteId] = useState("");
   const detailReqRef = useRef(0);
 
   const load = useCallback(async () => {
@@ -290,10 +291,31 @@ export default function Capsules() {
                     <button type="button" className="k-button k-button-ghost" onClick={() => setConfirming("")}>No</button>
                   </>
                 )}
-                {selected.mine && (
-                  <button type="button" className="k-capsule-icon" aria-label="Eliminar cápsula" onClick={() => handleAction("remove", selected._id)} disabled={Boolean(busy)}>
+                {selected.mine && confirmDeleteId !== selected._id && (
+                  <button
+                    type="button"
+                    className="k-capsule-icon"
+                    aria-label="Eliminar cápsula"
+                    onClick={() => { setConfirming(""); setConfirmDeleteId(selected._id); }}
+                    disabled={Boolean(busy)}
+                  >
                     <Trash2 size={16} />
                   </button>
+                )}
+                {selected.mine && confirmDeleteId === selected._id && (
+                  <>
+                    <button
+                      type="button"
+                      className="k-button k-button-danger"
+                      disabled={Boolean(busy)}
+                      onClick={() => { setConfirmDeleteId(""); handleAction("remove", selected._id); }}
+                    >
+                      {busy === "remove" ? "Eliminando..." : "Sí, eliminar"}
+                    </button>
+                    <button type="button" className="k-button k-button-ghost" disabled={Boolean(busy)} onClick={() => setConfirmDeleteId("")}>
+                      No
+                    </button>
+                  </>
                 )}
               </div>
             </header>

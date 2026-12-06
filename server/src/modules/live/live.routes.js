@@ -220,6 +220,7 @@ router.get("/rooms/:id", auth, requireUser, async (req, res) => {
     const room = await LiveRoom.findById(req.params.id)
       .populate("host", "_id username displayName avatar")
       .populate("participants.user", "_id username displayName avatar")
+      .populate("bans.user", "_id username displayName avatar")
       .lean();
 
     if (!room) {
@@ -232,12 +233,17 @@ router.get("/rooms/:id", auth, requireUser, async (req, res) => {
 
     // Un bloqueo cierra la puerta aunque la sala sea pública: sin esto, el
     // id de una sala saltaba el bloqueo que sí aplica en el feed.
-    if (String(room.host?._id || room.host) !== String(req.user.id)
+    const isHost = String(room.host?._id || room.host) === String(req.user.id);
+    if (!isHost
       && await moderation.isBlockedBetween(req.user.id, room.host?._id || room.host)) {
       return res.status(404).json({ error: "Sala en vivo no encontrada" });
     }
 
-    return res.json({ room: normalizeLiveRoom(room, req.user.id), participants: room.participants || [] });
+    return res.json({
+      room: normalizeLiveRoom(room, req.user.id),
+      participants: room.participants || [],
+      ...(isHost ? { bans: room.bans || [] } : {})
+    });
   } catch (error) {
     console.error("GET_LIVE_ROOM_ERROR:", error);
     return res.status(500).json({ error: "Error obteniendo detalles de la sala" });
@@ -578,9 +584,10 @@ router.post("/rooms/:id/ban", auth, requireUser, async (req, res) => {
       return res.status(400).json({ error: "No puedes expulsarte a ti mismo; finaliza la sala" });
     }
 
+    const cleanReason = typeof req.body?.reason === "string" ? req.body.reason.trim().slice(0, 300) : "";
     const yaEstaba = (room.bans || []).some((ban) => String(ban.user) === userId);
     if (!yaEstaba) {
-      room.bans.push({ user: userId, by: req.user.id, reason: typeof req.body?.reason === "string" ? req.body.reason.trim().slice(0, 300) : "", at: new Date() });
+      room.bans.push({ user: userId, by: req.user.id, reason: cleanReason, at: new Date() });
     }
     // Expulsado y fuera de la lista de participantes: si se queda en la lista,
     // el aforo sigue contando a quien ya no está.
@@ -593,7 +600,7 @@ router.post("/rooms/:id/ban", auth, requireUser, async (req, res) => {
 
     const io = req.app.get("io");
     if (io) {
-      const payload = { roomId: String(room._id), userId, reason: req.body?.reason || "" };
+      const payload = { roomId: String(room._id), userId, reason: cleanReason };
       io.to(`user:${userId}`).emit("live:banned", payload);
       if (typeof io.in === "function") {
         try {

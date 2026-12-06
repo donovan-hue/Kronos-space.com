@@ -395,6 +395,7 @@ export default function ProjectBoard() {
             <button
               className="k-button k-button-ghost"
               type="button"
+              disabled={borrarProyecto.isPending}
               onClick={async () => {
                 const seguro = await confirm({
                   title: "Eliminar el proyecto",
@@ -405,7 +406,7 @@ export default function ProjectBoard() {
                 if (seguro) borrarProyecto.mutate();
               }}
             >
-              Eliminar proyecto
+              {borrarProyecto.isPending ? "Eliminando…" : "Eliminar proyecto"}
             </button>
           </div>
         </div>

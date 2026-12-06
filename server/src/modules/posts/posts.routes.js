@@ -1673,7 +1673,8 @@ router.post("/:postId/comments", auth, requireUser, async (req, res) => {
       { new: true, runValidators: true }
     )
       .populate("author", AUTHOR_FIELDS)
-      .populate("comments.user", COMMENT_USER_FIELDS);
+      .populate("comments.user", COMMENT_USER_FIELDS)
+      .populate({ path: "lineage.derivedFrom", select: "author", populate: { path: "author", select: "username displayName" } });
 
     if (!post) {
       return res.status(404).json({ error: "Publicación no encontrada" });
@@ -1737,10 +1738,13 @@ router.patch("/:postId/comments/:commentId", auth, requireUser, async (req, res)
       { new: true, runValidators: true }
     )
       .populate("author", AUTHOR_FIELDS)
-      .populate("comments.user", COMMENT_USER_FIELDS);
+      .populate("comments.user", COMMENT_USER_FIELDS)
+      .populate({ path: "lineage.derivedFrom", select: "author", populate: { path: "author", select: "username displayName" } });
 
     if (!updated) return res.status(404).json({ error: "Comentario no encontrado" });
-    return res.status(200).json({ post: normalizePost(updated.toObject(), req.user.id) });
+    const updatedObject = updated.toObject();
+    await hydrateVisibleRepost(updatedObject, req.user.id);
+    return res.status(200).json({ post: normalizePost(updatedObject, req.user.id) });
   } catch (error) {
     console.error("UPDATE_COMMENT_ERROR:", error);
     return res.status(500).json({ error: "Error editando comentario" });
@@ -1784,10 +1788,13 @@ router.post("/:postId/comments/:commentId/like", auth, requireUser, async (req, 
       { new: true }
     )
       .populate("author", AUTHOR_FIELDS)
-      .populate("comments.user", COMMENT_USER_FIELDS);
+      .populate("comments.user", COMMENT_USER_FIELDS)
+      .populate({ path: "lineage.derivedFrom", select: "author", populate: { path: "author", select: "username displayName" } });
 
     if (!updated) return res.status(404).json({ error: "Comentario no encontrado" });
-    return res.status(200).json({ post: normalizePost(updated.toObject(), req.user.id), liked: !yaVoto });
+    const updatedObject = updated.toObject();
+    await hydrateVisibleRepost(updatedObject, req.user.id);
+    return res.status(200).json({ post: normalizePost(updatedObject, req.user.id), liked: !yaVoto });
   } catch (error) {
     console.error("LIKE_COMMENT_ERROR:", error);
     return res.status(500).json({ error: "Error reaccionando al comentario" });

@@ -89,8 +89,12 @@ export default function ProfileFollowDialog({ open, type, profile, currentUserId
       const result = await toggleFollow(userId);
       const following = Boolean(result.following);
       setUsers((current) => current.map((user) => String(user._id) === String(userId) ? { ...user, isFollowing: following } : user));
-      if (String(userId) === String(profile?._id) && typeof onCountChange === "function") {
-        onCountChange(following ? 1 : -1);
+      if (following !== previousFollowing && typeof onCountChange === "function") {
+        if (String(profile?._id) === String(currentUserId)) {
+          onCountChange(following ? 1 : -1, "following");
+        } else if (String(userId) === String(profile?._id)) {
+          onCountChange(following ? 1 : -1, "followers");
+        }
       }
     } catch (requestError) {
       setUsers((current) => current.map((user) => String(user._id) === String(userId) ? { ...user, isFollowing: previousFollowing } : user));

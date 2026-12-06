@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
@@ -13,16 +13,27 @@ export default function ProjectsPage() {
   const { showToast } = useToast();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const plantilla = plantillaPorId(searchParams.get("plantilla") || "");
+  const plantillaId = searchParams.get("plantilla") || "";
+  const plantilla = plantillaPorId(plantillaId);
 
   const [titulo, setTitulo] = useState(plantilla ? `${plantilla.nombre} sin título` : "");
   const [formato, setFormato] = useState(plantilla?.format || "libre");
   const [brief, setBrief] = useState("");
+  const [showArchived, setShowArchived] = useState(false);
   const [error, setError] = useState("");
+  const prevPlantillaIdRef = useRef(plantillaId);
+
+  useEffect(() => {
+    if (prevPlantillaIdRef.current === plantillaId) return;
+    prevPlantillaIdRef.current = plantillaId;
+    const next = plantillaPorId(plantillaId);
+    setTitulo(next ? `${next.nombre} sin título` : "");
+    setFormato(next?.format || "libre");
+  }, [plantillaId]);
 
   const proyectos = useQuery({
-    queryKey: ["projects"],
-    queryFn: () => getProjects()
+    queryKey: showArchived ? ["projects", "archived"] : ["projects"],
+    queryFn: () => (showArchived ? getProjects({ archived: true }) : getProjects())
   });
 
   const crear = useMutation({
@@ -121,9 +132,17 @@ export default function ProjectsPage() {
       </form>
 
       <div className="k-projects-summary" role="status">
-        <span><strong>{(proyectos.data || []).length}</strong> proyectos</span>
+        <span><strong>{(proyectos.data || []).length}</strong> {showArchived ? "archivados" : "proyectos"}</span>
         <span><strong>{resumen.escenas}</strong> escenas</span>
         <span><strong>{resumen.versiones}</strong> versiones guardadas</span>
+        <button
+          type="button"
+          className="k-button k-button-ghost"
+          aria-pressed={showArchived}
+          onClick={() => setShowArchived((current) => !current)}
+        >
+          {showArchived ? "Ver activos" : "Ver archivados"}
+        </button>
       </div>
 
       {proyectos.isPending && <p role="status">Cargando proyectos…</p>}

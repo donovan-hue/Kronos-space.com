@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createComment, deleteComment, likeComment, updateComment } from "../../services/postsService";
 import { getUser } from "../../services/authStorage";
+import { useConfirm } from "../../components/feedback/ConfirmProvider";
 import ReportDialog from "../moderation/ReportDialog";
 
 function CommentNode({ comment, depth = 0, meId, postAuthorId, onReply, onDelete, onLike, onEdit, onReport }) {
@@ -9,29 +10,65 @@ function CommentNode({ comment, depth = 0, meId, postAuthorId, onReply, onDelete
   const [editing, setEditing] = useState(false);
   const [editDraft, setEditDraft] = useState(comment.content || "");
   const [busy, setBusy] = useState(false);
+  const [liking, setLiking] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const authorId = String(comment.user?._id || comment.user || "");
   const canDelete = Boolean(comment._id && (authorId === meId || String(postAuthorId || "") === meId));
   const isMine = Boolean(comment._id && authorId === meId);
 
+  useEffect(() => {
+    if (!editing) setEditDraft(comment.content || "");
+  }, [comment.content, editing]);
+
   async function submitReply(event) {
     event.preventDefault();
     const value = draft.trim();
-    if (!value || value.length > 1000) return;
-    await onReply?.(value, comment._id);
-    setDraft("");
-    setReplying(false);
+    if (!value || value.length > 1000 || busy) return;
+    setBusy(true);
+    try {
+      await onReply?.(value, comment._id);
+      setDraft("");
+      setReplying(false);
+    } catch {
+      /* El error se muestra en el contenedor; conservamos el borrador. */
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function guardarEdicion(event) {
     event.preventDefault();
     const valor = editDraft.trim();
     if (!valor || valor === comment.content) { setEditing(false); return; }
+    if (busy) return;
     setBusy(true);
     try {
       await onEdit?.(comment._id, valor);
       setEditing(false);
+    } catch {
+      /* El error se muestra en el contenedor; mantenemos la edición abierta. */
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function triggerLike() {
+    if (liking || deleting) return;
+    setLiking(true);
+    try {
+      await onLike?.(comment._id);
+    } finally {
+      setLiking(false);
+    }
+  }
+
+  async function triggerDelete() {
+    if (deleting) return;
+    setDeleting(true);
+    try {
+      await onDelete?.(comment._id);
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -62,15 +99,16 @@ function CommentNode({ comment, depth = 0, meId, postAuthorId, onReply, onDelete
             className={`k-comment-like${comment.liked ? " is-liked" : ""}`}
             aria-pressed={Boolean(comment.liked)}
             aria-label={comment.liked ? "Quitar me gusta" : "Me gusta"}
-            onClick={() => onLike?.(comment._id)}
+            disabled={liking || deleting}
+            onClick={triggerLike}
           >
             ♥ {comment.likesCount > 0 ? comment.likesCount : ""}
           </button>
-          <button type="button" className="k-comment-reply" onClick={() => setReplying((open) => !open)}>
+          <button type="button" className="k-comment-reply" disabled={busy || deleting} onClick={() => setReplying((open) => !open)}>
             {replying ? "Cancelar" : "Responder"}
           </button>
           {isMine && !editing && (
-            <button type="button" className="k-comment-edit" onClick={() => setEditing(true)} aria-label="Editar comentario">
+            <button type="button" className="k-comment-edit" disabled={busy || deleting} onClick={() => { setEditDraft(comment.content || ""); setEditing(true); }} aria-label="Editar comentario">
               Editar
             </button>
           )}
@@ -83,7 +121,7 @@ function CommentNode({ comment, depth = 0, meId, postAuthorId, onReply, onDelete
             </button>
           )}
           {canDelete && (
-            <button type="button" onClick={() => onDelete(comment._id)} aria-label="Eliminar comentario" className="k-comment-delete">
+            <button type="button" disabled={deleting} onClick={triggerDelete} aria-label="Eliminar comentario" className="k-comment-delete">
               ×
             </button>
           )}
@@ -91,8 +129,10 @@ function CommentNode({ comment, depth = 0, meId, postAuthorId, onReply, onDelete
       </div>
       {replying && (
         <form onSubmit={submitReply} className="k-comment-reply-form">
-          <input value={draft} onChange={(event) => setDraft(event.target.value)} maxLength={1000} placeholder="Escribe una respuesta" aria-label={`Responder a ${comment.user?.displayName || "comentario"}`} />
-          <button type="submit" className="k-button k-button-primary" disabled={!draft.trim()}>Enviar</button>
+          <input value={draft} onChange={(event) => setDraft(event.target.value)} maxLength={1000} disabled={busy} placeholder="Escribe una respuesta" aria-label={`Responder a ${comment.user?.displayName || "comentario"}`} />
+          <button type="submit" className="k-button k-button-primary" disabled={busy || !draft.trim()}>
+            {busy ? "Enviando..." : "Enviar"}
+          </button>
         </form>
       )}
       {(comment.replies || []).map((reply) => (
@@ -103,6 +143,7 @@ function CommentNode({ comment, depth = 0, meId, postAuthorId, onReply, onDelete
 }
 
 export default function Comments({ postId, comments = [], commentThreads = [], onCommentCreated, postAuthorId }) {
+  const confirm = useConfirm();
   const [content, setContent] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -150,10 +191,12 @@ export default function Comments({ postId, comments = [], commentThreads = [], o
   }
 
   async function handleReply(value, parentCommentId) {
+    setError("");
     try {
       await publish(value, parentCommentId);
     } catch (requestError) {
       setError(requestError.response?.data?.error || "No se pudo publicar la respuesta.");
+      throw requestError;
     }
   }
 
@@ -182,6 +225,14 @@ export default function Comments({ postId, comments = [], commentThreads = [], o
 
   async function handleDelete(commentId) {
     if (!commentId || !postId) return;
+    const ok = await confirm({
+      title: "Eliminar comentario",
+      message: "¿Deseas eliminar este comentario? Esta acción no se puede deshacer.",
+      confirmText: "Eliminar",
+      danger: true
+    });
+    if (!ok) return;
+    setError("");
     try {
       const updatedPost = await deleteComment(postId, commentId);
       if (typeof onCommentCreated === "function") onCommentCreated(updatedPost);

@@ -1,28 +1,48 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { getAdminOverview, getAdminUsers, updateUserRole } from "../../services/adminService";
+import { getUser } from "../../services/authStorage";
 import { useConfirm } from "../../components/feedback/ConfirmProvider";
 
 export default function AdminCenter() {
   const confirm = useConfirm();
+  const meId = String(getUser()?._id || getUser()?.id || "");
   const [overview, setOverview] = useState(null);
   const [users, setUsers] = useState([]);
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(false);
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
 
-  async function load(value = query) {
-    setLoading(true);
+  async function load(value = query, nextPage = 1, append = false) {
+    if (append) setLoadingMore(true);
+    else setLoading(true);
     setError("");
     try {
-      const [summary, result] = await Promise.all([getAdminOverview(), getAdminUsers({ q: value })]);
-      setOverview(summary);
-      setUsers(Array.isArray(result?.users) ? result.users : []);
+      if (append) {
+        const result = await getAdminUsers({ q: value, page: nextPage });
+        const incoming = Array.isArray(result?.users) ? result.users : [];
+        setUsers((current) => {
+          const seen = new Set(current.map((item) => String(item._id)));
+          return [...current, ...incoming.filter((item) => !seen.has(String(item._id)))];
+        });
+        setPage(nextPage);
+        setHasMore(Boolean(result?.hasMore));
+      } else {
+        const [summary, result] = await Promise.all([getAdminOverview(), getAdminUsers({ q: value, page: 1 })]);
+        setOverview(summary);
+        setUsers(Array.isArray(result?.users) ? result.users : []);
+        setPage(1);
+        setHasMore(Boolean(result?.hasMore));
+      }
     } catch (requestError) {
       setError(requestError.response?.data?.error || "No se pudo cargar la administración.");
     } finally {
       setLoading(false);
+      setLoadingMore(false);
     }
   }
 
@@ -36,6 +56,7 @@ export default function AdminCenter() {
   useEffect(() => { loadRef.current(""); }, []);
 
   async function changeRole(user) {
+    if (String(user._id) === meId) return;
     const nextRole = user.role === "admin" ? "user" : "admin";
     const ok = await confirm({
       title: `${nextRole === "admin" ? "Dar" : "Quitar"} permisos de administrador`,
@@ -63,9 +84,14 @@ export default function AdminCenter() {
           <h1>Administración</h1>
           <p>Revisión de usuarios y operaciones de confianza y seguridad.</p>
         </div>
-        <Link className="k-button k-button-ghost" to="/moderation">
-          Cola de reportes
-        </Link>
+        <div className="k-button-group">
+          <Link className="k-button k-button-ghost" to="/admin/catalogos">
+            Catálogos del estudio
+          </Link>
+          <Link className="k-button k-button-ghost" to="/moderation">
+            Cola de reportes
+          </Link>
+        </div>
       </header>
 
       {error && <p className="k-state k-state-error" role="alert">{error}</p>}
@@ -135,7 +161,8 @@ export default function AdminCenter() {
                       className="k-button k-button-secondary"
                       type="button"
                       onClick={() => changeRole(user)}
-                      disabled={busy === user._id}
+                      disabled={busy === user._id || (meId !== "" && String(user._id) === meId)}
+                      title={meId !== "" && String(user._id) === meId ? "No puedes cambiar tu propio rol" : undefined}
                     >
                       {busy === user._id ? "Guardando..." : user.role === "admin" ? "Quitar admin" : "Hacer admin"}
                     </button>
@@ -143,6 +170,16 @@ export default function AdminCenter() {
                 </article>
               ))}
             </div>
+            {hasMore && (
+              <button
+                className="k-button k-button-secondary"
+                type="button"
+                disabled={loadingMore}
+                onClick={() => load(query, page + 1, true)}
+              >
+                {loadingMore ? "Cargando más..." : "Cargar más usuarios"}
+              </button>
+            )}
           </section>
         </>
       )}

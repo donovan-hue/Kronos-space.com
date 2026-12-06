@@ -265,13 +265,26 @@ router.patch("/:id", auth, requireUser, async (req, res) => {
       cambios.licencia = String(req.body.licencia || "").trim().slice(0, 200);
     }
     if (req.body?.duracion !== undefined) {
-      cambios.duracion = Math.max(0, Number(req.body.duracion) || 0);
+      const duracionNum = Number(req.body.duracion);
+      if (!Number.isFinite(duracionNum) || duracionNum < 0) {
+        return res.status(400).json({ error: "Duración no válida" });
+      }
+      cambios.duracion = duracionNum;
     }
 
     // Solo la administración decide si una voz entra al catálogo o con qué
     // modelo se genera: son decisiones del estudio, no de quien grabó.
     if (esAdmin && req.body?.lista !== undefined) {
-      cambios.lista = Boolean(req.body.lista);
+      const rawLista = req.body.lista;
+      if (typeof rawLista === "boolean") {
+        cambios.lista = rawLista;
+      } else if (rawLista === "true" || rawLista === "1" || rawLista === 1) {
+        cambios.lista = true;
+      } else if (rawLista === "false" || rawLista === "0" || rawLista === 0) {
+        cambios.lista = false;
+      } else {
+        return res.status(400).json({ error: "Valor de lista no válido" });
+      }
     }
     if (esAdmin && voz.tipo === "catalogo" && req.body?.modelo !== undefined) {
       cambios.modelo = String(req.body.modelo || "").trim().slice(0, 200);

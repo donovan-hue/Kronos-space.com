@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "../components/feedback/ToastProvider";
 import { api, renewSession, subscribeToApiSession } from "../services/apiClient";
 import { clearSession, getRefreshToken, getSessionRevision, getToken, getUser, isTokenExpired, SESSION_CLEAR_REASONS } from "../services/authStorage";
-import { connectSocket, disconnectSocket } from "../services/socket";
+import { connectSocket, disconnectSocket, getSocket } from "../services/socket";
 
 /** Ciclo de sesión compartido: identidad, hidratación, caché y socket.
  * La UI de rutas no duplica interceptores ni políticas de autenticación. */
@@ -32,11 +32,16 @@ export default function useAppSession() {
   //
   // Se usa la suscripción pública de apiClient como fuente única de verdad.
   const userRef = useRef(user);
+  const showToastRef = useRef(showToast);
   const manualLogoutRef = useRef(false);
 
   useEffect(() => {
     userRef.current = user;
   }, [user]);
+
+  useEffect(() => {
+    showToastRef.current = showToast;
+  }, [showToast]);
 
   useEffect(() => {
     const unsubscribe = subscribeToApiSession((event) => {
@@ -138,7 +143,39 @@ export default function useAppSession() {
       return undefined;
     }
     connectSocket(token);
-    return () => disconnectSocket();
+
+    const onSupportReceived = (payload) => {
+      const amount = Number(payload?.amount) || 0;
+      if (amount <= 0) return;
+      const sender = typeof payload?.senderUsername === "string" && payload.senderUsername.trim()
+        ? payload.senderUsername.trim()
+        : "Alguien";
+      showToastRef.current?.(`${sender} te envió ${amount} ★ de apoyo simbólico.`, { tone: "success" });
+    };
+
+    let boundSocket = null;
+    const detach = (target) => {
+      if (target && typeof target.off === "function") {
+        target.off("creator:support-received", onSupportReceived);
+      }
+    };
+    const attach = (target) => {
+      if (boundSocket === target) return;
+      detach(boundSocket);
+      boundSocket = target || null;
+      if (boundSocket && typeof boundSocket.on === "function") {
+        boundSocket.on("creator:support-received", onSupportReceived);
+      }
+    };
+
+    attach(getSocket?.());
+    const sync = () => attach(getSocket?.());
+    window.addEventListener("kronos:socket-changed", sync);
+    return () => {
+      window.removeEventListener("kronos:socket-changed", sync);
+      detach(boundSocket);
+      disconnectSocket();
+    };
   }, [activeUserId]);
   async function logout() {
     // Marca el cierre como iniciativa del usuario antes de llamar a la API:

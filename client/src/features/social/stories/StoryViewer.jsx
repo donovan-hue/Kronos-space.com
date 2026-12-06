@@ -90,6 +90,8 @@ export default function StoryViewer({ groups, startGroupIndex = 0, startStoryInd
 
   const back = useCallback(() => {
     setConfirmDelete(false);
+    setReplyState((state) => ({ ...state, sent: false, error: "" }));
+    setPanel({ open: false, loading: false, replies: [], viewers: [], error: "" });
     if (storyIndex > 0) {
       setStoryIndex(storyIndex - 1);
     } else if (groupIndex > 0) {

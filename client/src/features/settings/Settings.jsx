@@ -261,6 +261,9 @@ export default function Settings({ onLogout }) {
       setPasswordForm({ current: "", next: "", confirm: "" });
       setPasswordState({ saving: false, error: "", done: true });
       setUser((current) => ({ ...current, hasPassword: true }));
+      if (result?.revokedSessions) {
+        setSessions((current) => current.filter((item) => item.current));
+      }
       setMessage(
         result?.revokedSessions
           ? `Contraseña actualizada. Se cerraron ${result.revokedSessions} ${result.revokedSessions === 1 ? "sesión" : "sesiones"} en otros dispositivos.`

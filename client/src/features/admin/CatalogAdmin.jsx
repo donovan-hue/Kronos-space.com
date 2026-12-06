@@ -13,6 +13,7 @@ import {
   eliminarVoz
 } from "../../services/voiceService";
 import { mediaUrl } from "../../services/mediaUrl";
+import { useConfirm } from "../../components/feedback/ConfirmProvider";
 
 /**
  * Administración de los catálogos del estudio (voces y música).
@@ -50,6 +51,7 @@ async function leerCatalogos() {
 }
 
 export default function CatalogAdmin() {
+  const confirm = useConfirm();
   const queryClient = useQueryClient();
   const catalogo = useQuery({ queryKey: ["admin", "catalogos"], queryFn: leerCatalogos });
   const [mensaje, setMensaje] = useState("");
@@ -172,8 +174,9 @@ export default function CatalogAdmin() {
           licencia: String(valores.get("licencia") || "").trim(),
           lista: valores.get("lista") === "on"
         };
-        const modelo = String(valores.get("modelo") || "").trim();
-        if (modelo) cambios.modelo = modelo;
+        if (valores.has("modelo")) {
+          cambios.modelo = String(valores.get("modelo") || "").trim();
+        }
         await actualizarVoz(editando.id, cambios);
         setMensaje(`Voz «${cambios.nombre}» actualizada.`);
         await queryClient.invalidateQueries({ queryKey: ["studio", "voices"] });
@@ -191,9 +194,13 @@ export default function CatalogAdmin() {
     if (borrando) return;
     // Confirmación explícita: retirar del catálogo no se deshace desde la
     // pantalla, y el archivo asociado puede desaparecer con él.
-    if (typeof window !== "undefined" && !window.confirm(`¿Retirar «${etiqueta}» del catálogo? No se puede deshacer.`)) {
-      return;
-    }
+    const seguro = await confirm({
+      title: "Retirar del catálogo",
+      message: `¿Retirar «${etiqueta}» del catálogo? No se puede deshacer.`,
+      confirmText: "Retirar",
+      danger: true
+    });
+    if (!seguro) return;
     setBorrando(id);
     setError("");
     setMensaje("");

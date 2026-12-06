@@ -115,8 +115,24 @@ function serveDurableUpload(req, res, next) {
       }
 
       if (match) {
-        const start = match[1] ? Number.parseInt(match[1], 10) : 0;
-        const end = match[2] ? Number.parseInt(match[2], 10) : size - 1;
+        if (!match[1] && !match[2]) {
+          res.setHeader("Content-Range", `bytes */${size}`);
+          return res.status(416).end();
+        }
+        let start;
+        let end;
+        if (!match[1]) {
+          const suffix = Number.parseInt(match[2], 10);
+          if (!Number.isInteger(suffix) || suffix <= 0 || size <= 0) {
+            res.setHeader("Content-Range", `bytes */${size}`);
+            return res.status(416).end();
+          }
+          start = Math.max(0, size - suffix);
+          end = size - 1;
+        } else {
+          start = Number.parseInt(match[1], 10);
+          end = match[2] ? Number.parseInt(match[2], 10) : size - 1;
+        }
 
         if (!Number.isInteger(start) || !Number.isInteger(end) || start > end || start >= size || end >= size) {
           res.setHeader("Content-Range", `bytes */${size}`);

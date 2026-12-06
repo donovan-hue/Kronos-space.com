@@ -233,13 +233,22 @@ export default function ImageEditor({
     setOverlayText("");
     setOverlayDate(false);
     setOverlayLocation("");
+    setFocalPoint({ x: 0.5, y: 0.5 });
 
+    let active = true;
     const image = new Image();
-    image.onload = () => setNaturalSize({ width: image.naturalWidth, height: image.naturalHeight });
-    image.onerror = () => setError("No se pudo abrir la imagen seleccionada.");
+    image.onload = () => {
+      if (active) setNaturalSize({ width: image.naturalWidth, height: image.naturalHeight });
+    };
+    image.onerror = () => {
+      if (active) setError("No se pudo abrir la imagen seleccionada.");
+    };
     image.src = url;
 
-    return () => URL.revokeObjectURL(url);
+    return () => {
+      active = false;
+      URL.revokeObjectURL(url);
+    };
   }, [file, open, defaultAspect, defaultFormat]);
 
   const selectedAspect = useMemo(

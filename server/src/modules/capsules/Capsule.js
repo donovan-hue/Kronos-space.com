@@ -111,6 +111,7 @@ const capsuleSchema = new mongoose.Schema(
 );
 
 capsuleSchema.index({ state: 1, opensAt: 1 });
+capsuleSchema.index({ "contributors.user": 1, updatedAt: -1 });
 
 module.exports = mongoose.model("Capsule", capsuleSchema);
 module.exports.CAPSULE_STATES = CAPSULE_STATES;

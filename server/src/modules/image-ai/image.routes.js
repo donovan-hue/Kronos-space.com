@@ -5,6 +5,7 @@ const { requireUser } = require("../../middleware/permissions");
 const { aiLimiterFor } = require("../../middleware/aiLimiter");
 const cuotaIA = require("../../middleware/cuotaIA");
 const { handleUpload } = require("../../middleware/upload");
+const { purgeUnreferencedMedia } = require("../../config/mediaLifecycle");
 const imageService = require("./image.service");
 const ImageGeneration = require("./ImageGeneration");
 const {
@@ -288,6 +289,10 @@ router.delete(
   auth,
   requireUser,
   async (req, res) => {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ error: "ID de imagen inválido" });
+    }
+
     try {
       const generation =
         await ImageGeneration.findOneAndDelete({
@@ -299,6 +304,14 @@ router.delete(
         return res.status(404).json({
           error: "Imagen no encontrada"
         });
+      }
+
+      if (generation.imageUrl) {
+        try {
+          await purgeUnreferencedMedia([generation.imageUrl]);
+        } catch (purgeError) {
+          console.error("IMAGE_FILE_PURGE_ERROR:", purgeError);
+        }
       }
 
       return res.json({

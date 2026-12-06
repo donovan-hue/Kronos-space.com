@@ -234,9 +234,8 @@ function renderPrompt(codigo, valores = {}) {
   if (!texto) return { error: "Rellena al menos un campo del instrumento.", code: "PROMPT_EMPTY" };
 
   if (texto.length > MAX_PROMPT_LENGTH) {
-    // Se recorta por palabras: cortar a mitad de palabra deja un prompt que el
-    // modelo lee mal y el autor no reconoce.
-    const recortado = texto.slice(0, MAX_PROMPT_LENGTH);
+    // Se recorta por palabras dejando espacio para "…" y no superar el tope.
+    const recortado = texto.slice(0, MAX_PROMPT_LENGTH - 1);
     const corte = recortado.lastIndexOf(" ");
     return {
       texto: `${(corte > 0 ? recortado.slice(0, corte) : recortado).trim()}…`,

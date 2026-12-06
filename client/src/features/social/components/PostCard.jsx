@@ -23,9 +23,14 @@ function CommentThread({ comment, postId, depth = 0, currentUserId, postAuthorId
     event.preventDefault();
     const value = draft.trim();
     if (!value || value.length > 1000) return;
-    await onReply?.(postId, value, comment._id);
-    setDraft("");
-    setReplying(false);
+    try {
+      const result = await onReply?.(postId, value, comment._id);
+      if (result === false) return;
+      setDraft("");
+      setReplying(false);
+    } catch {
+      // Conservar el borrador cuando falla el envío para poder reintentar.
+    }
   }
 
   return (
@@ -71,7 +76,7 @@ function RepostBlock({ repostOf }) {
   );
 }
 
-function EventBlock({ event, onRespond }) {
+export function EventBlock({ event, onRespond }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   if (!event) return null;
@@ -113,7 +118,7 @@ function EventBlock({ event, onRespond }) {
   );
 }
 
-function PollBlock({ poll, onVote, canClose = false, onClosePoll }) {
+export function PollBlock({ poll, onVote, canClose = false, onClosePoll }) {
   const [voting, setVoting] = useState(false);
   const [closing, setClosing] = useState(false);
   const [error, setError] = useState("");
@@ -198,6 +203,7 @@ export default function PostCard({
   onComment,
   onShare,
   onSave,
+  onRepost,
   onEdit,
   onDelete,
   onDeleteComment,
@@ -211,6 +217,7 @@ export default function PostCard({
   hiding = "",
   liking = "",
   saving = "",
+  reposting = "",
   commenting = "",
   commentDraft = "",
   setCommentDraft,
@@ -355,6 +362,7 @@ export default function PostCard({
         onToggleComments={toggleOpen}
         onShare={onShare}
         onSave={onSave}
+        onRepost={onRepost}
         onToggleEdit={setEditing}
         onDelete={onDelete}
         onHide={onHide}
@@ -364,6 +372,7 @@ export default function PostCard({
         onBlock={onBlock}
         liking={liking}
         saving={saving}
+        reposting={reposting}
         hiding={hiding}
       />
       {collectionAction}

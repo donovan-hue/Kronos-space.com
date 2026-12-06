@@ -50,12 +50,15 @@ const AUDIENCE_LABELS = {
  * - Historia propia: vistas, respuestas privadas y borrado.
  * - Historia ajena: respuesta privada directa al autor.
  */
-export default function StoryViewer({ groups, startGroupIndex = 0, onClose, onChanged }) {
+export default function StoryViewer({ groups, startGroupIndex = 0, startStoryIndex = 0, onClose, onChanged }) {
   const safeGroups = useMemo(() => (Array.isArray(groups) ? groups.filter((group) => group?.stories?.length) : []), [groups]);
-  const [groupIndex, setGroupIndex] = useState(Math.min(startGroupIndex, Math.max(safeGroups.length - 1, 0)));
-  const [storyIndex, setStoryIndex] = useState(0);
+  const initialGroupIdx = Math.min(Math.max(0, startGroupIndex), Math.max(safeGroups.length - 1, 0));
+  const initialStoriesLen = safeGroups[initialGroupIdx]?.stories?.length || 1;
+  const [groupIndex, setGroupIndex] = useState(initialGroupIdx);
+  const [storyIndex, setStoryIndex] = useState(Math.min(Math.max(0, startStoryIndex), initialStoriesLen - 1));
   const [muted, setMuted] = useState(loadVideoMuted);
   const [replyText, setReplyText] = useState("");
+  const [replyFocused, setReplyFocused] = useState(false);
   const [replyState, setReplyState] = useState({ sending: false, error: "", sent: false });
   const [panel, setPanel] = useState({ open: false, loading: false, replies: [], viewers: [], error: "" });
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -103,11 +106,13 @@ export default function StoryViewer({ groups, startGroupIndex = 0, onClose, onCh
   }, [story]);
 
   // Imágenes avanzan solas; los videos al terminar (onEnded).
+  // Se pausa mientras la persona escribe, consulta actividad o confirma borrado.
+  const paused = Boolean(replyFocused || replyText.trim() || replyState.sending || panel.open || confirmDelete || deleting);
   useEffect(() => {
-    if (!story || story.media?.type === "video") return undefined;
+    if (!story || story.media?.type === "video" || paused) return undefined;
     const timer = window.setTimeout(advance, IMAGE_DURATION_MS);
     return () => window.clearTimeout(timer);
-  }, [story, advance]);
+  }, [story, advance, paused]);
 
   // Teclado: Escape cierra, flechas navegan cuando no se escribe en un input.
   useEffect(() => {
@@ -197,12 +202,30 @@ export default function StoryViewer({ groups, startGroupIndex = 0, onClose, onCh
   async function removeStory() {
     if (!story || deleting) return;
     setDeleting(true);
+    setReplyState((state) => ({ ...state, error: "" }));
+    const remainingInGroup = (group?.stories?.length || 0) - 1;
     try {
       await deleteStory(story._id);
-      onChanged?.();
-      advance();
+      setConfirmDelete(false);
+      setPanel({ open: false, loading: false, replies: [], viewers: [], error: "" });
+      if (onChanged) {
+        await Promise.resolve(onChanged());
+        if (remainingInGroup <= 0) {
+          if (groupIndex + 1 < safeGroups.length) {
+            setStoryIndex(0);
+          } else {
+            close();
+          }
+        } else if (storyIndex >= remainingInGroup) {
+          setStoryIndex(Math.max(0, remainingInGroup - 1));
+        }
+      } else {
+        advance();
+      }
     } catch (error) {
-      setPanel((current) => ({ ...current, error: error?.response?.data?.error || "No se pudo eliminar la historia." }));
+      const msg = error?.response?.data?.error || "No se pudo eliminar la historia.";
+      setReplyState((state) => ({ ...state, error: msg }));
+      setPanel((current) => ({ ...current, error: msg }));
     } finally {
       setDeleting(false);
       setConfirmDelete(false);
@@ -322,6 +345,8 @@ export default function StoryViewer({ groups, startGroupIndex = 0, onClose, onCh
                 id="k-story-reply-input"
                 value={replyText}
                 onChange={(event) => setReplyText(event.target.value)}
+                onFocus={() => setReplyFocused(true)}
+                onBlur={() => setReplyFocused(false)}
                 placeholder={`Responder a @${group.author.username} (privado)`}
                 maxLength={1000}
                 disabled={replyState.sending}

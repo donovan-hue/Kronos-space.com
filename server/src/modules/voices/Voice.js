@@ -113,5 +113,6 @@ const voiceSchema = new mongoose.Schema(
 // El catálogo se lee siempre por "lista + más recientes": el índice sigue
 // ese orden exacto.
 voiceSchema.index({ lista: 1, createdAt: -1 });
+voiceSchema.index({ registradaPor: 1, createdAt: -1 });
 
 module.exports = mongoose.model("Voice", voiceSchema);

@@ -36,7 +36,10 @@ async function leerCatalogos() {
   // Se piden los dos catálogos completos y se muestra lo que hay, sin inventar
   // recuentos: si una lectura falla, la pantalla lo dice por separado (las dos
   // funciones devuelven `motivo` en vez de lanzar).
-  const [musica, voces] = await Promise.allSettled([obtenerCatalogoMusica(), obtenerVoces()]);
+  const [musica, voces] = await Promise.allSettled([
+    obtenerCatalogoMusica({ todas: true }),
+    obtenerVoces({ todas: true })
+  ]);
 
   return {
     pistas: musica.status === "fulfilled" ? musica.value.pistas : [],
@@ -297,7 +300,12 @@ export default function CatalogAdmin() {
           </div>
         </div>
         {editando && (
-          <form className="k-ai-form k-surface" onSubmit={guardarEdicion} noValidate>
+          <form
+            key={`${editando.clase}-${editando.id}`}
+            className="k-ai-form k-surface"
+            onSubmit={guardarEdicion}
+            noValidate
+          >
             <h3>{editando.clase === "pista" ? "Editar pista" : "Editar voz"}</h3>
             {editando.clase === "pista" ? (
               <>

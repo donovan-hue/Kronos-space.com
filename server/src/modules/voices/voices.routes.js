@@ -85,23 +85,36 @@ function comoVoz(voz, { credencial = Boolean(process.env[VARIABLE_VOZ]) } = {}) 
     vozProveedor: String(voz.vozProveedor || ""),
     ajustes: Array.isArray(voz.configurables) ? voz.configurables : [],
     licencia: String(voz.licencia || ""),
+    lista: Boolean(voz.lista),
     disponible: !motivo,
     motivo,
     creada: voz.createdAt || null
   };
 }
 
+async function esAdminEnBase(userId) {
+  if (!userId) return false;
+  const User = require("../users/User");
+  const { isModerator } = require("../moderation/moderation.service");
+  const cuenta = await User.findById(userId).select("role").lean();
+  return isModerator(cuenta);
+}
+
 router.get("/", auth, requireUser, async (req, res) => {
   try {
     const limite = Math.min(LIMITE_MAXIMO, Math.max(1, Number(req.query.limite) || LIMITE_POR_DEFECTO));
+    const incluirTodas = req.query.todas === "1" || req.query.todas === "true";
+    const esAdmin = incluirTodas ? await esAdminEnBase(req.user?.id) : false;
     // El propio usuario ve sus grabaciones aunque no estén listadas, más el
-    // catálogo público. Nadie ve las grabaciones de otro.
-    const consulta = {
-      $or: [
-        { lista: true },
-        { registradaPor: req.user?.id || null }
-      ]
-    };
+    // catálogo público. Nadie ve las grabaciones de otro (salvo admin con ?todas=1).
+    const consulta = esAdmin
+      ? {}
+      : {
+          $or: [
+            { lista: true },
+            { registradaPor: req.user?.id || null }
+          ]
+        };
     if (req.query.idioma) consulta.idioma = String(req.query.idioma).slice(0, 20);
     if (req.query.genero) consulta.genero = String(req.query.genero).slice(0, 20);
 
@@ -204,7 +217,7 @@ const ID_VOZ = /^[a-f0-9]{24}$/i;
  * administración. Devuelve null si el usuario no puede tocarla.
  */
 function puedeEditarVoz(voz, usuario) {
-  if (usuario?.role === "admin") return true;
+  if (usuario?.esAdminEnBase === true) return true;
   const propia = voz.tipo !== "catalogo";
   return propia && Boolean(voz.registradaPor) && String(voz.registradaPor) === String(usuario?.id || "");
 }
@@ -226,7 +239,8 @@ router.patch("/:id", auth, requireUser, async (req, res) => {
     if (!voz) return res.status(404).json({ error: "Voz no encontrada" });
 
     // 404 y no 403: no se confirma la existencia de una voz ajena.
-    if (!puedeEditarVoz(voz, req.user)) {
+    const esAdmin = await esAdminEnBase(req.user?.id);
+    if (!puedeEditarVoz(voz, { id: req.user?.id, esAdminEnBase: esAdmin })) {
       return res.status(404).json({ error: "Voz no encontrada" });
     }
 
@@ -256,7 +270,6 @@ router.patch("/:id", auth, requireUser, async (req, res) => {
 
     // Solo la administración decide si una voz entra al catálogo o con qué
     // modelo se genera: son decisiones del estudio, no de quien grabó.
-    const esAdmin = req.user?.role === "admin";
     if (esAdmin && req.body?.lista !== undefined) {
       cambios.lista = Boolean(req.body.lista);
     }
@@ -295,7 +308,8 @@ router.delete("/:id", auth, requireUser, async (req, res) => {
     const voz = await Voice.findById(req.params.id);
     if (!voz) return res.status(404).json({ error: "Voz no encontrada" });
 
-    if (!puedeEditarVoz(voz, req.user)) {
+    const esAdmin = await esAdminEnBase(req.user?.id);
+    if (!puedeEditarVoz(voz, { id: req.user?.id, esAdminEnBase: esAdmin })) {
       return res.status(404).json({ error: "Voz no encontrada" });
     }
 

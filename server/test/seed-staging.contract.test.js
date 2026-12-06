@@ -215,7 +215,7 @@ test("las consultas críticas encuentran documentos con los identificadores fijo
     ["mensajes.recibidos", datos.get("messages").filter((item) => String(item.receiver) === IDS.user).length],
     ["mensajes.grupo", datos.get("messages").filter((item) => String(item.conversation) === IDS.conversation).length],
     ["conversaciones.lista", datos.get("conversations").filter((item) => (item.members || []).some((miembro) => String(miembro) === IDS.user)).length],
-    ["capsulas.pendientes", datos.get("capsules").filter((item) => item.state === "sealed").length],
+    ["capsulas.pendientes", datos.get("capsules").filter((item) => item.state === "scheduled").length],
     ["sesiones.refresh", datos.get("refreshtokens").filter((item) => item.familyId === "familia-ejemplo").length],
     ["moderacion.ocultas", datos.get("hiddenposts").filter((item) => String(item.user) === IDS.user).length],
     ["moderacion.bloqueos", datos.get("blocks").filter((item) => String(item.blocker) === IDS.user).length],
@@ -263,7 +263,7 @@ test("la siembra escala a la baja y sigue sirviendo a las consultas críticas", 
   const porColeccion = new Map(datos.conjuntos);
 
   const consultasConFila = [
-    ["capsulas.pendientes", porColeccion.get("capsules").filter((item) => item.state === "sealed").length],
+    ["capsulas.pendientes", porColeccion.get("capsules").filter((item) => item.state === "scheduled").length],
     ["kairos.historial-imagenes", porColeccion.get("imagegenerations").filter((item) => String(item.user) === seed.IDS.user).length],
     ["kairos.historial-video", porColeccion.get("videogenerations").filter((item) => String(item.user) === seed.IDS.user).length],
     ["kairos.historial-guiones", porColeccion.get("scripts").filter((item) => String(item.user) === seed.IDS.user).length],

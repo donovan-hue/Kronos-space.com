@@ -11,6 +11,8 @@ const {
   parseClientMessageId
 } = require("../messages/messageMedia");
 const { isOnlineAsync } = require("../messages/presence");
+const moderation = require("../moderation/moderation.service");
+const { findUnauthorizedUpload } = require("../../middleware/mediaAcl");
 
 const router = express.Router();
 
@@ -125,6 +127,16 @@ router.post("/", auth, requireUser, async (req, res) => {
         error: "Un o más usuarios no existen",
         code: "USERS_NOT_FOUND"
       });
+    }
+
+    for (const memberId of memberIds) {
+      if (memberId === String(req.user.id)) continue;
+      if (await moderation.isBlockedBetween(req.user.id, memberId)) {
+        return res.status(403).json({
+          error: "No puedes crear un grupo con un usuario bloqueado",
+          code: "BLOCKED_RELATION"
+        });
+      }
     }
 
     const name =
@@ -433,6 +445,13 @@ router.post("/:conversationId/messages", auth, requireUser, async (req, res) => 
       return res.status(400).json({ error: "El mensaje está vacío" });
     }
 
+    if (media.value?.url) {
+      const unauthorized = await findUnauthorizedUpload([media.value.url], req.user.id);
+      if (unauthorized) {
+        return res.status(403).json({ error: "No tienes permiso para usar un archivo ajeno", code: "MEDIA_FORBIDDEN" });
+      }
+    }
+
     const conversationObjectId = new mongoose.Types.ObjectId(conversationId);
 
     if (clientId.value) {
@@ -586,6 +605,15 @@ router.patch("/:conversationId/members", auth, requireUser, async (req, res) => 
           error: "Un o más usuarios no existen",
           code: "USERS_NOT_FOUND"
         });
+      }
+
+      for (const memberId of add) {
+        if (await moderation.isBlockedBetween(req.user.id, memberId)) {
+          return res.status(403).json({
+            error: "No puedes añadir a un usuario con bloqueo activo",
+            code: "BLOCKED_RELATION"
+          });
+        }
       }
     }
 

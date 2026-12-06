@@ -10,6 +10,7 @@ const { requireUser } = require("../../middleware/permissions");
 const requireFeatureFlag = require("../../middleware/featureFlag");
 const { handleMediaUpload } = require("../../middleware/upload");
 const { saveBuffer, respondUploadError } = require("../../config/storage");
+const { findUnauthorizedUpload } = require("../../middleware/mediaAcl");
 const { notifySafely } = require("../notifications/notification.service");
 const {
   Block,
@@ -1318,6 +1319,17 @@ router.post("/", auth, requireUser, async (req, res) => {
       return res.status(400).json({ error: "La publicación está vacía" });
     }
 
+    const referencedUrls = [
+      ...mediaUrlsOf({ media: parsed.media, mediaItems: parsed.mediaItems }),
+      ...(Array.isArray(parsed.media?.edit?.clips) ? parsed.media.edit.clips.map((c) => c?.url) : []),
+      parsed.media?.music?.url,
+      parsed.media?.edit?.voz?.url
+    ];
+    const unauthorizedUrl = await findUnauthorizedUpload(referencedUrls, req.user.id);
+    if (unauthorizedUrl) {
+      return res.status(403).json({ error: "No tienes permiso para usar un archivo ajeno", code: "MEDIA_FORBIDDEN" });
+    }
+
     const doc = {
       content: parsed.content,
       author: req.user.id,
@@ -1494,9 +1506,17 @@ router.patch("/:postId/video-trim", auth, requireUser, async (req, res) => {
     }
 
     const trim = parseTrim(req.body?.trim);
+    const updateSet = {
+      "media.trim": trim,
+      "media.edit.corte": {
+        inicio: trim.start,
+        fin: trim.end,
+        silenciar: trim.muted
+      }
+    };
     const updated = await Post.findByIdAndUpdate(
       postId,
-      { $set: { "media.trim": trim } },
+      { $set: updateSet },
       { new: true }
     )
       .populate("author", AUTHOR_FIELDS)
@@ -1958,6 +1978,13 @@ router.post("/:postId/remix", auth, requireUser, async (req, res) => {
     if (isGloballyHidden(original)) {
       return res.status(403).json({ error: "No puedes remezclar una publicación moderada" });
     }
+    const originalAuthorId = String(original.author?._id || original.author || "");
+    const originalAudienceType = original.audience?.type || "public";
+    if (originalAudienceType !== "public" && originalAuthorId !== String(req.user.id)) {
+      return res.status(403).json({
+        error: "Solo puedes remezclar publicaciones públicas o propias"
+      });
+    }
     if (!original.media?.url) {
       return res.status(409).json({ error: "Solo se puede remezclar una publicación con media" });
     }
@@ -2017,7 +2044,6 @@ module.exports.parseFocalPoint = parseFocalPoint;
 module.exports.parseSubtitles = parseSubtitles;
 module.exports.parseTrim = parseTrim;
 module.exports.vttDesdeTexto = vttDesdeTexto;
-module.exports.parseSubtitles = parseSubtitles;
 module.exports.parseMusic = parseMusic;
 module.exports.parseEdit = parseEdit;
 module.exports.parseClips = parseClips;

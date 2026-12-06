@@ -130,15 +130,16 @@ export default function useAppSession() {
       active = false;
     };
   }, []);
+  const activeUserId = String(user?._id || user?.id || "");
   useEffect(() => {
     const token = getToken();
-    if (!user || !token) {
+    if (!activeUserId || !token) {
       disconnectSocket();
       return undefined;
     }
     connectSocket(token);
     return () => disconnectSocket();
-  }, [user]);
+  }, [activeUserId]);
   async function logout() {
     // Marca el cierre como iniciativa del usuario antes de llamar a la API:
     // si el backend responde 401 (token ya vencido) la capa de API emite su

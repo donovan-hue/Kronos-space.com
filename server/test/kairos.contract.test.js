@@ -379,18 +379,25 @@ test("033: una voz propia la edita su dueño; la del catálogo, la administraci�
   const raiz = path.join(__dirname, "..", "..");
   const voces = fs.readFileSync(path.join(raiz, "server/src/modules/voices/voices.routes.js"), "utf8");
 
-  // La regla vive en una sola función, usada por PATCH y DELETE.
+  // La regla vive en una sola función, usada por PATCH y DELETE, verificando admin en BD (nunca por claim JWT).
   assert.match(voces, /function puedeEditarVoz\(voz, usuario\)/);
-  assert.match(voces, /if \(usuario\?\.role === "admin"\) return true;/);
+  assert.match(voces, /if \(usuario\?\.esAdminEnBase === true\) return true;/);
   assert.match(voces, /const propia = voz\.tipo !== "catalogo";/);
   assert.match(voces, /String\(voz\.registradaPor\) === String\(usuario\?\.id \|\| ""\)/);
-  assert.equal((voces.match(/puedeEditarVoz\(voz, req\.user\)/g) || []).length, 2, "PATCH y DELETE comparten la regla");
+  assert.equal(
+    (voces.match(/puedeEditarVoz\(voz, \{ id: req\.user\?\.id, esAdminEnBase: esAdmin \}\)/g) || []).length,
+    2,
+    "PATCH y DELETE comparten la regla"
+  );
 
   // Una voz ajena no se confirma: 404, nunca 403.
-  assert.match(voces, /if \(!puedeEditarVoz\(voz, req\.user\)\) \{\s*\n\s*return res\.status\(404\)\.json\(\{ error: "Voz no encontrada" \}\);/);
+  assert.match(
+    voces,
+    /if \(!puedeEditarVoz\(voz, \{ id: req\.user\?\.id, esAdminEnBase: esAdmin \}\)\) \{\s*\n\s*return res\.status\(404\)\.json\(\{ error: "Voz no encontrada" \}\);/
+  );
 
   // `lista` y `modelo` son decisiones del estudio, no de quien grabó.
-  assert.match(voces, /const esAdmin = req\.user\?\.role === "admin";/);
+  assert.match(voces, /const esAdmin = await esAdminEnBase\(req\.user\?\.id\);/);
   assert.match(voces, /if \(esAdmin && req\.body\?\.lista !== undefined\)/);
   assert.match(voces, /if \(esAdmin && voz\.tipo === "catalogo" && req\.body\?\.modelo !== undefined\)/);
 });

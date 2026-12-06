@@ -64,7 +64,7 @@ export function renderPrompt(template, campos, valores = {}) {
     .trim();
 
   if (texto.length > MAX_PROMPT_LENGTH) {
-    const recortado = texto.slice(0, MAX_PROMPT_LENGTH);
+    const recortado = texto.slice(0, MAX_PROMPT_LENGTH - 1);
     const corte = recortado.lastIndexOf(" ");
     return `${(corte > 0 ? recortado.slice(0, corte) : recortado).trim()}…`;
   }

@@ -261,6 +261,13 @@ router.patch("/rooms/:id/join", auth, requireUser, async (req, res) => {
       return res.status(decision.status).json({ error: decision.error, code: decision.code });
     }
 
+    if (
+      !decision.isHost &&
+      await moderation.isBlockedBetween(req.user.id, room.host?._id || room.host)
+    ) {
+      return res.status(403).json({ error: "No puedes unirte a esta sala por un bloqueo", code: "BLOCKED_RELATION" });
+    }
+
     const alreadyJoined = decision.isParticipant;
 
     if (!alreadyJoined) {
@@ -269,6 +276,7 @@ router.patch("/rooms/:id/join", auth, requireUser, async (req, res) => {
           _id: room._id,
           status: "active",
           "participants.user": { $ne: req.user.id },
+          "bans.user": { $ne: req.user.id },
           $expr: {
             $lt: [
               { $size: "$participants" },
@@ -451,6 +459,12 @@ router.get("/rooms/:id/chat", auth, requireUser, async (req, res) => {
     if (estaExpulsado(room, req.user.id)) {
       return res.status(403).json({ error: "El anfitrión te sacó de esta sala", code: "LIVE_BANNED" });
     }
+    if (
+      String(room.host?._id || room.host || "") !== String(req.user.id) &&
+      await moderation.isBlockedBetween(req.user.id, room.host?._id || room.host)
+    ) {
+      return res.status(403).json({ error: "Chat no disponible por un bloqueo", code: "BLOCKED_RELATION" });
+    }
 
     const chat = (room.chat || []).slice(-100).map((item) => ({
       user: item.user && typeof item.user === "object"
@@ -493,18 +507,22 @@ router.post("/rooms/:id/chat", auth, requireUser, async (req, res) => {
     if (estaExpulsado(room, req.user.id)) {
       return res.status(403).json({ error: "El anfitrión te sacó de esta sala", code: "LIVE_BANNED" });
     }
+    if (
+      String(room.host?._id || room.host || "") !== String(req.user.id) &&
+      await moderation.isBlockedBetween(req.user.id, room.host?._id || room.host)
+    ) {
+      return res.status(403).json({ error: "No puedes escribir en esta sala por un bloqueo", code: "BLOCKED_RELATION" });
+    }
 
     const entrada = { user: req.user.id, text, system: false, at: new Date() };
-    // Se recorta por el principio: el chat de una sala no crece sin límite y
-    // lo viejo deja de importar cuando ya pasó la conversación.
-    const recorte = (room.chat || []).length >= LiveRoom.MAX_CHAT_ITEMS ? -LiveRoom.MAX_CHAT_ITEMS : 0;
+    // Se recorta por el principio de forma atómica para evitar crecimiento sin límite.
     const updated = await LiveRoom.findByIdAndUpdate(
       room._id,
       {
         $push: {
           chat: {
             $each: [entrada],
-            ...(recorte ? { $slice: recorte } : {})
+            $slice: -LiveRoom.MAX_CHAT_ITEMS
           }
         }
       },
@@ -566,13 +584,30 @@ router.post("/rooms/:id/ban", auth, requireUser, async (req, res) => {
     }
     // Expulsado y fuera de la lista de participantes: si se queda en la lista,
     // el aforo sigue contando a quien ya no está.
+    const beforeCount = (room.participants || []).length;
     room.participants = (room.participants || []).filter((p) => String(p.user) !== userId);
+    if (room.participants.length < beforeCount) {
+      room.viewersCount = Math.max(0, (Number(room.viewersCount) || 0) - (beforeCount - room.participants.length));
+    }
     await room.save();
 
     const io = req.app.get("io");
     if (io) {
       const payload = { roomId: String(room._id), userId, reason: req.body?.reason || "" };
       io.to(`user:${userId}`).emit("live:banned", payload);
+      if (typeof io.in === "function") {
+        try {
+          const sockets = await io.in(`live:${room._id}`).fetchSockets();
+          for (const sock of sockets) {
+            if (String(sock.userId) === userId) {
+              sock.leave(`live:${room._id}`);
+              sock.data?.liveRooms?.delete(String(room._id));
+            }
+          }
+        } catch {
+          /* si el adaptador no soporta fetchSockets, el cliente igual recibe live:banned */
+        }
+      }
       io.to(`live:${room._id}`).emit("live:participant-banned", payload);
       io.to(`live:${room._id}`).emit("live:viewer-count", {
         roomId: String(room._id),

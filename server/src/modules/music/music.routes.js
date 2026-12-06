@@ -79,7 +79,15 @@ router.get("/", auth, requireUser, async (req, res) => {
     const paginaBruta = Number.parseInt(String(req.query.pagina ?? ""), 10);
     const pagina = Number.isFinite(paginaBruta) && paginaBruta > 0 ? paginaBruta : 1;
 
-    const filtro = { publicada: true };
+    const incluirOcultas = req.query.todas === "1" || req.query.todas === "true";
+    let puedeVerTodas = false;
+    if (incluirOcultas) {
+      const User = require("../users/User");
+      const { isModerator } = require("../moderation/moderation.service");
+      const cuenta = await User.findById(req.user.id).select("role").lean();
+      puedeVerTodas = isModerator(cuenta);
+    }
+    const filtro = puedeVerTodas ? {} : { publicada: true };
     const etiqueta = String(req.query.etiqueta || "").trim().toLowerCase();
     if (etiqueta) filtro.etiquetas = etiqueta;
     const busqueda = String(req.query.q || "").trim();

@@ -1,4 +1,5 @@
 import VideoSequence from "./VideoSequence";
+import VideoTrim from "./VideoTrim";
 import VideoVoice from "./VideoVoice";
 import VideoMusic from "./VideoMusic";
 import VideoToneOverlays from "./VideoToneOverlays";
@@ -168,6 +169,7 @@ export default function MediaViewer({
               <Pistas item={item} etiqueta={etiqueta} />
             </video>
             <VideoToneOverlays media={item} />
+            <VideoTrim media={item} />
             <VideoMusic media={item} />
             <VideoVoice media={item} />
             <VideoSequence media={item} />

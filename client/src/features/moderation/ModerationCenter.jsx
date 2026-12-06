@@ -186,7 +186,10 @@ export default function ModerationCenter() {
     try {
       const updated = await updateReport(reportId, { status });
 
-      setQueue(current => current.filter(report => report._id !== reportId || updated.status !== "resolved"));
+      setQueue(current => current.filter(report => (
+        report._id !== reportId ||
+        (updated.status !== "resolved" && updated.status !== "dismissed")
+      )));
       setMessage("Reporte actualizado.");
     } catch (requestError) {
       setError(requestError.response?.data?.error || "No se pudo actualizar el reporte.");
@@ -272,7 +275,15 @@ export default function ModerationCenter() {
             {items.map(report => (
               <article className="k-surface k-moderation-item" key={report._id}>
                 <div>
-                  <strong>{report.targetType === "user" ? "Perfil" : report.targetType === "post" ? "Publicación" : "Comentario"} reportado</strong>
+                  <strong>
+                    {report.targetType === "user"
+                      ? "Perfil"
+                      : report.targetType === "post"
+                        ? "Publicación"
+                        : report.targetType === "live"
+                          ? "Sala en vivo"
+                          : "Comentario"} reportado
+                  </strong>
                   <p className="k-muted">{formatDate(report.createdAt)} · Motivo: {report.reason}</p>
                   {report.details && <p>{report.details}</p>}
                   {report.appeal?.status && (

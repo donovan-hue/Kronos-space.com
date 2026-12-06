@@ -81,6 +81,7 @@ function GroupList() {
   const error = groupsQuery.error
     ? groupsQuery.error.response?.data?.error || "No se pudieron cargar los grupos."
     : "";
+  const [formOpen, setFormOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
   const [query, setQuery] = useState("");
@@ -168,14 +169,17 @@ function GroupList() {
         <button
           className="k-button k-button-primary"
           type="button"
-          onClick={() => setCreating((value) => !value)}
-          aria-expanded={creating}
+          onClick={() => {
+            setFormOpen((value) => !value);
+            setFormError("");
+          }}
+          aria-expanded={formOpen}
         >
-          {creating ? "Cerrar" : "Nuevo grupo"}
+          {formOpen ? "Cerrar" : "Nuevo grupo"}
         </button>
       </header>
 
-      {creating && (
+      {formOpen && (
         <form className="k-surface k-group-form" onSubmit={handleCreate}>
           <label>
             <span>Nombre del grupo (opcional)</span>
@@ -407,17 +411,7 @@ function GroupThread({ conversationId }) {
   // Socket: sala del grupo (con verificación de membresía en el server).
   // Si la conexión cae y vuelve, se vuelve a pedir la sala.
   useEffect(() => {
-    const socket = getSocket();
-    if (!socket) return undefined;
-
     joinedRef.current = false;
-
-    const online = () => {
-      setConnected(true);
-      joinRoom();
-    };
-
-    const offline = () => setConnected(false);
 
     const receive = (message) => {
       if (ids(message?.conversation) === String(conversationId)) {
@@ -432,43 +426,81 @@ function GroupThread({ conversationId }) {
 
     const removed = ({ messageId, deletedAt }) => markDeleted(messageId, deletedAt);
 
-    function joinRoom() {
-      if (joinedRef.current) return;
-      socket.once("conversation:joined", (result) => {
-        if (ids(result?.conversationId) === String(conversationId)) {
-          joinedRef.current = true;
-          setJoined(true);
-        }
-      });
-      socket.once("conversation:error", (result) => {
-        if (ids(result?.conversationId) !== String(conversationId)) return;
-        setJoinError(
-          result?.code === "CONVERSATION_NOT_MEMBER"
-            ? "No eres miembro de esta conversación."
-            : "No se pudo unirse a la conversación."
-        );
-      });
+    const onJoined = (result) => {
+      if (ids(result?.conversationId) === String(conversationId)) {
+        joinedRef.current = true;
+        setJoined(true);
+      }
+    };
+
+    const onJoinError = (result) => {
+      if (ids(result?.conversationId) !== String(conversationId)) return;
+      setJoinError(
+        result?.code === "CONVERSATION_NOT_MEMBER"
+          ? "No eres miembro de esta conversación."
+          : "No se pudo unirse a la conversación."
+      );
+    };
+
+    let bound = null;
+    function joinRoom(socket) {
+      if (!socket || joinedRef.current) return;
       socket.emit("conversation:join", { conversationId });
     }
 
-    socket.on("connect", online);
-    socket.on("disconnect", offline);
-    socket.on("message:new", receive);
-    socket.on("message:deleted", removed);
-    socket.on("presence:changed", presence);
+    const online = () => {
+      setConnected(true);
+      joinRoom(bound);
+    };
 
-    if (socket.connected) joinRoom();
+    const offline = () => {
+      joinedRef.current = false;
+      setJoined(false);
+      setConnected(false);
+    };
+
+    const detach = () => {
+      if (!bound) return;
+      bound.off("connect", online);
+      bound.off("disconnect", offline);
+      bound.off("message:new", receive);
+      bound.off("message:deleted", removed);
+      bound.off("presence:changed", presence);
+      bound.off("conversation:joined", onJoined);
+      bound.off("conversation:error", onJoinError);
+      if (joinedRef.current) {
+        bound.emit("conversation:leave", { conversationId });
+        joinedRef.current = false;
+      }
+      bound = null;
+    };
+
+    const attach = (socket) => {
+      if (bound === socket) return;
+      detach();
+      if (!socket) {
+        setConnected(false);
+        return;
+      }
+      bound = socket;
+      setConnected(Boolean(socket.connected));
+      socket.on("connect", online);
+      socket.on("disconnect", offline);
+      socket.on("message:new", receive);
+      socket.on("message:deleted", removed);
+      socket.on("presence:changed", presence);
+      socket.on("conversation:joined", onJoined);
+      socket.on("conversation:error", onJoinError);
+      if (socket.connected) joinRoom(socket);
+    };
+
+    const sync = () => attach(getSocket());
+    sync();
+    window.addEventListener("kronos:socket-changed", sync);
 
     return () => {
-      socket.off("connect", online);
-      socket.off("disconnect", offline);
-      socket.off("message:new", receive);
-      socket.off("message:deleted", removed);
-      socket.off("presence:changed", presence);
-      if (joinedRef.current) {
-        socket.emit("conversation:leave", { conversationId });
-      }
-      joinedRef.current = false;
+      window.removeEventListener("kronos:socket-changed", sync);
+      detach();
     };
   }, [conversationId, appendMessage, markDeleted]);
 
@@ -666,6 +698,7 @@ function GroupThread({ conversationId }) {
     setBusy(true);
     try {
       await deleteGroup(conversationId);
+      queryClient.invalidateQueries({ queryKey: queryKeys.groups });
       navigate("/conversations");
     } catch (requestError) {
       setError(requestError.response?.data?.error || "No se pudo eliminar el grupo.");

@@ -5,6 +5,8 @@ const Circle = require("../circles/Circle");
 const { normalizeAudience } = require("../posts/audience.service");
 const auth = require("../../middleware/auth");
 const { requireUser } = require("../../middleware/permissions");
+const { mediaUrlsOf } = require("../../config/mediaLifecycle");
+const { findUnauthorizedUpload } = require("../../middleware/mediaAcl");
 
 /**
  * KRONOS-UI-014 — rutas de borradores.
@@ -246,6 +248,13 @@ router.post("/", auth, requireUser, async (req, res) => {
     if (!(await ownsAudienceSpace(parsed.audience, req.user.id))) {
       return res.status(403).json({ error: "Solo puedes guardar borradores para espacios a los que perteneces" });
     }
+    const unauthorizedUrl = await findUnauthorizedUpload(
+      mediaUrlsOf({ media: parsed.media, mediaItems: parsed.mediaItems }),
+      req.user.id
+    );
+    if (unauthorizedUrl) {
+      return res.status(403).json({ error: "No tienes permiso para usar un archivo ajeno", code: "MEDIA_FORBIDDEN" });
+    }
 
     const total = await Draft.countDocuments({ author: req.user.id });
 
@@ -302,6 +311,13 @@ router.patch("/:draftId", auth, requireUser, async (req, res) => {
     }
     if (!(await ownsAudienceSpace(parsed.audience, req.user.id))) {
       return res.status(403).json({ error: "Solo puedes guardar borradores para espacios a los que perteneces" });
+    }
+    const unauthorizedUrl = await findUnauthorizedUpload(
+      mediaUrlsOf({ media: parsed.media, mediaItems: parsed.mediaItems }),
+      req.user.id
+    );
+    if (unauthorizedUrl) {
+      return res.status(403).json({ error: "No tienes permiso para usar un archivo ajeno", code: "MEDIA_FORBIDDEN" });
     }
 
     const draft = await Draft.findByIdAndUpdate(

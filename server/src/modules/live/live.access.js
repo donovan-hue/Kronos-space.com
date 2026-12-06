@@ -47,6 +47,15 @@ function joinDecision(room, userId) {
 
   const membership = liveMembership(room, userId);
 
+  if (!membership.isHost && estaExpulsado(room, userId)) {
+    return {
+      ok: false,
+      status: 403,
+      code: "LIVE_BANNED",
+      error: "Has sido expulsado de esta sala"
+    };
+  }
+
   if (room.isPublic === false && !membership.isHost && !membership.isParticipant) {
     return {
       ok: false,

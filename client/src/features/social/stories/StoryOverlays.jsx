@@ -27,14 +27,14 @@ const POSICIONES = {
 function Etiqueta({ sticker }) {
   if (sticker.type === "mention") {
     return (
-      <Link className="k-story-sticker k-story-sticker-mention" to={`/profile/${sticker.text}`}>
+      <Link className="k-story-sticker k-story-sticker-mention" to={`/profile/${encodeURIComponent(sticker.text)}`}>
         @{sticker.text}
       </Link>
     );
   }
   if (sticker.type === "hashtag") {
     return (
-      <Link className="k-story-sticker k-story-sticker-hashtag" to={`/hashtag/${sticker.text}`}>
+      <Link className="k-story-sticker k-story-sticker-hashtag" to={`/hashtag/${encodeURIComponent(sticker.text)}`}>
         #{sticker.text}
       </Link>
     );
@@ -187,9 +187,9 @@ export default function StoryOverlays({ story, muted }) {
       {stickers.map((sticker, indice) => {
         const clase = POSICIONES[sticker.position] || POSICIONES.centro;
         return (
-          <div key={`${sticker.type}-${indice}`} className={`k-story-sticker-slot ${clase}`}>
+          <div key={`${story._id}-${sticker.type}-${indice}`} className={`k-story-sticker-slot ${clase}`}>
             {sticker.type === "poll" ? (
-              <Encuesta story={story} sticker={sticker} indice={indice} />
+              <Encuesta key={`${story._id}-poll-${indice}`} story={story} sticker={sticker} indice={indice} />
             ) : (
               <Etiqueta sticker={sticker} />
             )}

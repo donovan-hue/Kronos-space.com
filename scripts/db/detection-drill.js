@@ -153,7 +153,7 @@ function anomalias(mongoose) {
       ],
       capsules: [
         // capsules.opensAt.required
-        { _id: desconocido(), owner: usuarioValido._id, title: "sin fecha", state: "sealed", opensAt: null, createdAt: ahora }
+        { _id: desconocido(), owner: usuarioValido._id, title: "sin fecha", state: "scheduled", opensAt: null, createdAt: ahora }
       ],
       stories: [
         // stories.expiresAt.required

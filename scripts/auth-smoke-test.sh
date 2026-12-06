@@ -14,6 +14,7 @@ EMAIL="${EMAIL:-smoke${STAMP}@example.com}"
 USERNAME="${USERNAME:-smoke${STAMP}}"
 PASSWORD="${PASSWORD:-KronosTest123!}"
 BODY_FILE="$(mktemp)"
+trap 'rm -f "$BODY_FILE"' EXIT
 
 failures=0
 

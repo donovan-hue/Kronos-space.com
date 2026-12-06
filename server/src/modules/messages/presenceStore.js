@@ -55,8 +55,19 @@ function crearAlmacenRedis(client, { prefijo = CLAVE, ttlMs = PRESENCE_TTL_MS } 
       return Array.isArray(miembros) ? miembros : [];
     },
     async clear() {
-      // Solo las claves de presencia, nunca la base entera.
-      const claves = await client.keys(`${prefijo}:*`);
+      // Solo las claves de presencia, nunca la base entera. Se usa SCAN si el
+      // cliente lo expone para no bloquear Redis con KEYS O(N).
+      const pattern = `${prefijo}:*`;
+      if (typeof client.scan === "function") {
+        let cursor = "0";
+        do {
+          const [nextCursor, batch] = await client.scan(cursor, "MATCH", pattern, "COUNT", 100);
+          cursor = String(nextCursor);
+          if (Array.isArray(batch) && batch.length) await client.del(...batch);
+        } while (cursor !== "0");
+        return;
+      }
+      const claves = await client.keys(pattern);
       if (Array.isArray(claves) && claves.length) await client.del(...claves);
     }
   };

@@ -1,10 +1,12 @@
 import { relojVideo } from "../../../lib/videoClock";
 import { secuenciaDeVideo } from "../../../lib/videoSequence";
 import VideoSequence from "../../../components/media/VideoSequence";
+import VideoTrim from "../../../components/media/VideoTrim";
 import VideoVoice from "../../../components/media/VideoVoice";
 import VideoMusic from "../../../components/media/VideoMusic";
 import VideoToneOverlays from "../../../components/media/VideoToneOverlays";
 import { cssFiltroVideo } from "../../../lib/mediaStudio";
+import { textoDeVtt } from "../../../lib/subtitles";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Bookmark, MessageCircle, RefreshCw, Settings, Subtitles, Volume2, VolumeX } from "lucide-react";
@@ -107,6 +109,12 @@ export default function VerticalFeed() {
         event.preventDefault();
         const current = currentIndexOf(containerRef.current, videosRef.current);
         goToIndex(current - 1);
+      } else if (event.key === " ") {
+        event.preventDefault();
+        const current = currentIndexOf(containerRef.current, videosRef.current);
+        const item = containerRef.current?.querySelectorAll(".k-vertical-item")?.[current];
+        const video = item?.querySelector("video");
+        togglePlay(video);
       } else if (event.key.toLowerCase() === "m") {
         setMuted((value) => {
           saveVideoMuted(!value);
@@ -292,17 +300,36 @@ export default function VerticalFeed() {
                       const bar = video.parentElement?.querySelector(`progress[data-for="${post._id}"]`);
                       if (bar && video.duration) bar.value = (video.currentTime / video.duration) * 100;
                     }}
-                  />
+                  >
+                    {isCcActive && hasSubtitles && (
+                      post.media.subtitles
+                        .filter((s) => s.approved !== false && (s.url || s.vttContent))
+                        .map((s, idx) => (
+                          <track
+                            key={`vsub-${s.lang || idx}`}
+                            kind="subtitles"
+                            src={s.url ? mediaUrl(s.url) : `data:text/vtt;charset=utf-8,${encodeURIComponent(s.vttContent)}`}
+                            srcLang={s.lang || "es"}
+                            label={s.label || "Español"}
+                            default={idx === 0}
+                          />
+                        ))
+                    )}
+                  </video>
 
                   <VideoToneOverlays media={post.media} />
-            <VideoMusic media={post.media} />
-            <VideoVoice media={post.media} />
-            <VideoSequence media={post.media} loop />
+                  <VideoTrim media={post.media} />
+                  <VideoMusic media={post.media} />
+                  <VideoVoice media={post.media} />
+                  <VideoSequence media={post.media} loop />
 
-                  {/* Subtítulos automáticos / CC overlay */}
                   {isCcActive && hasSubtitles && (
                     <div className="k-vertical-cc-overlay" aria-live="polite">
-                      <span>{post.media.subtitles[0]?.vttContent || post.content || "Subtítulos activados"}</span>
+                      <span>
+                        {textoDeVtt(post.media.subtitles[0]?.vttContent) ||
+                          post.content ||
+                          "Subtítulos activados"}
+                      </span>
                     </div>
                   )}
 
@@ -353,15 +380,17 @@ export default function VerticalFeed() {
                   >
                     <Bookmark size={22} aria-hidden="true" />
                   </button>
-                  <button
-                    type="button"
-                    className={`k-vertical-action ${isCcActive ? "is-active" : ""}`}
-                    onClick={() => toggleCc(post._id)}
-                    aria-label={isCcActive ? "Desactivar subtítulos" : "Activar subtítulos (CC)"}
-                    title="Subtítulos (CC)"
-                  >
-                    <Subtitles size={20} aria-hidden="true" />
-                  </button>
+                  {hasSubtitles && (
+                    <button
+                      type="button"
+                      className={`k-vertical-action ${isCcActive ? "is-active" : ""}`}
+                      onClick={() => toggleCc(post._id)}
+                      aria-label={isCcActive ? "Desactivar subtítulos" : "Activar subtítulos (CC)"}
+                      title="Subtítulos (CC)"
+                    >
+                      <Subtitles size={20} aria-hidden="true" />
+                    </button>
+                  )}
                   {videoVariants.length > 0 && (
                     <button
                       type="button"

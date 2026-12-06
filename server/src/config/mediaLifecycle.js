@@ -15,15 +15,29 @@ const mongoose = require("mongoose");
 const UPLOADS_ROOT = path.resolve(__dirname, "../../uploads");
 const BUCKET = "kronosUploads";
 const MEDIA_URL = /^\/uploads\/media\/[A-Za-z0-9._-]+$/;
+const PURGEABLE_URL = /^\/uploads\/(?:media|music|voices|chat)\/[A-Za-z0-9._-]+$/;
 
 function mediaUrlsOf(doc) {
   const urls = [
     doc?.media?.url,
     doc?.media?.posterUrl,
+    ...(Array.isArray(doc?.media?.edit?.clips) ? doc.media.edit.clips.map((clip) => clip?.url) : []),
     ...(Array.isArray(doc?.mediaItems) ? doc.mediaItems.flatMap((item) => [item?.url, item?.posterUrl]) : [])
   ];
 
   return [...new Set(urls.filter((url) => typeof url === "string" && MEDIA_URL.test(url)))];
+}
+
+async function existsInCollection(modelName, collectionName, filter) {
+  if (mongoose.models[modelName]) {
+    return Boolean(await mongoose.models[modelName].exists(filter));
+  }
+  if (mongoose.connection.readyState === 1 && mongoose.connection.db) {
+    return Boolean(
+      await mongoose.connection.db.collection(collectionName).findOne(filter, { projection: { _id: 1 } })
+    );
+  }
+  return false;
 }
 
 async function isReferenced(url) {
@@ -33,11 +47,33 @@ async function isReferenced(url) {
   const Draft = require("../modules/drafts/Draft");
   const ImageGeneration = require("../modules/image-ai/ImageGeneration");
 
+  if (url.startsWith("/uploads/music/")) {
+    const hits = await Promise.all([
+      existsInCollection("MusicTrack", "musictracks", { url }),
+      Post.exists({ "media.music.url": url }),
+      Story.exists({ "music.url": url })
+    ]);
+    return hits.some(Boolean);
+  }
+
+  if (url.startsWith("/uploads/voices/")) {
+    const hits = await Promise.all([
+      existsInCollection("Voice", "voices", { url }),
+      Post.exists({ "media.edit.voz.url": url })
+    ]);
+    return hits.some(Boolean);
+  }
+
+  if (url.startsWith("/uploads/chat/")) {
+    return existsInCollection("ChatConversation", "chatconversations", { "messages.adjuntos.url": url });
+  }
+
   const hits = await Promise.all([
     Post.exists({
       $or: [
         { "media.url": url },
         { "media.posterUrl": url },
+        { "media.edit.clips.url": url },
         { "mediaItems.url": url },
         { "mediaItems.posterUrl": url }
       ]
@@ -52,7 +88,8 @@ async function isReferenced(url) {
         { "mediaItems.posterUrl": url }
       ]
     }),
-    ImageGeneration.exists({ imageUrl: url })
+    ImageGeneration.exists({ imageUrl: url }),
+    existsInCollection("VideoGeneration", "videogenerations", { videoUrl: url })
   ]);
 
   return hits.some(Boolean);
@@ -94,7 +131,7 @@ function removeLocalCopy(url) {
 async function purgeUnreferencedMedia(urls) {
   const removed = [];
 
-  for (const url of [...new Set(urls)].filter((u) => MEDIA_URL.test(u))) {
+  for (const url of [...new Set(urls)].filter((u) => typeof u === "string" && PURGEABLE_URL.test(u))) {
     if (await isReferenced(url)) continue;
 
     await removeDurableCopies(url);
@@ -110,5 +147,6 @@ module.exports = {
   purgeUnreferencedMedia,
   isReferenced,
   removeLocalCopy,
-  MEDIA_URL
+  MEDIA_URL,
+  PURGEABLE_URL
 };

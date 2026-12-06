@@ -12,6 +12,7 @@ const { canInteract, feedConstraints } = require("../moderation/moderation.servi
 const { notifySafely } = require("../notifications/notification.service");
 const { withAudienceFilter, canViewPost } = require("../posts/audience.service");
 const { mediaUrlsOf, purgeUnreferencedMedia } = require("../../config/mediaLifecycle");
+const { findUnauthorizedUpload } = require("../../middleware/mediaAcl");
 
 const { validId } = require("../../utils/queryHelpers");
 
@@ -419,6 +420,14 @@ router.post("/", auth, requireUser, async (req, res) => {
 
     const musica = await resolveStoryMusic(req.body?.music);
     if (musica.error) return res.status(400).json({ error: musica.error });
+
+    const unauthorizedUrl = await findUnauthorizedUpload(
+      [parsed.media?.url, musica.music?.url],
+      req.user.id
+    );
+    if (unauthorizedUrl) {
+      return res.status(403).json({ error: "No tienes permiso para usar un archivo ajeno", code: "MEDIA_FORBIDDEN" });
+    }
 
     const story = await Story.create({
       author: req.user.id,

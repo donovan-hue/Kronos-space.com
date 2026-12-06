@@ -105,7 +105,7 @@ function AppContent() {
           user ? (
             <Navigate replace to="/home" />
           ) : (
-            <Auth onLogin={setUser} initialMode="login" />
+            <Auth key="login" onLogin={setUser} initialMode="login" />
           )
         }
       />
@@ -115,7 +115,7 @@ function AppContent() {
           user ? (
             <Navigate replace to="/home" />
           ) : (
-            <Auth onLogin={setUser} initialMode="register" />
+            <Auth key="register" onLogin={setUser} initialMode="register" />
           )
         }
       />

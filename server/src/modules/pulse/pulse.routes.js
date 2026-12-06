@@ -145,6 +145,12 @@ router.post("/signal", auth, requireUser, async (req, res) => {
       );
     }
 
+    await SeenPost.updateOne(
+      { user: req.user.id, post: postId },
+      { $setOnInsert: { user: req.user.id, post: postId, seenAt: new Date() } },
+      { upsert: true }
+    );
+
     return res.json({ signaled: true, tags, direction });
   } catch (error) {
     console.error("PULSE_SIGNAL_ERROR:", error);

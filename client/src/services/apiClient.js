@@ -168,6 +168,17 @@ api.interceptors.request.use(async (config) => {
   config.__kronosSentToken = token;
   if (token) config.headers.Authorization = `Bearer ${token}`;
   else delete config.headers.Authorization;
+
+  // En Axios 1.x el Content-Type application/json fijo en la instancia hace
+  // que un FormData se serialice como JSON en vez de multipart/form-data.
+  if (typeof FormData !== "undefined" && config.data instanceof FormData) {
+    if (typeof config.headers?.delete === "function") {
+      config.headers.delete("Content-Type");
+    } else if (config.headers) {
+      delete config.headers["Content-Type"];
+      delete config.headers["content-type"];
+    }
+  }
   return config;
 });
 

@@ -493,8 +493,8 @@ function buildDataset(mongoose, volume, almacen, random = createRandom()) {
     owner: index === 0 ? referencia : users[Math.floor(random() * users.length)]._id,
     title: `Cápsula ${index}`,
     // El usuario fijo necesita al menos una cápsula en el estado que consulta
-    // el temporizador (`sealed`); el resto mantiene la mezcla de siempre.
-    state: index === 0 ? "sealed" : index % 4 === 0 ? "opened" : "sealed",
+    // el temporizador (`scheduled`); el resto mantiene la mezcla de siempre.
+    state: index === 0 ? "scheduled" : index % 4 === 0 ? "opened" : "scheduled",
     opensAt: new Date(Date.now() + (index % 365) * 86400000),
     payload: { cipher: "ensayo", iv: "ensayo" },
     createdAt: daysAgo(random() * 300),

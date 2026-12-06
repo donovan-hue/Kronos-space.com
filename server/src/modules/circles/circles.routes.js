@@ -100,6 +100,7 @@ router.patch("/:circleId", auth, requireUser, async (req, res) => {
 });
 
 router.delete("/:circleId", auth, requireUser, async (req, res) => {
+  if (!validId(req.params.circleId)) return res.status(400).json({ error: "ID de círculo inválido" });
   try {
     const deleted = await Circle.findOneAndDelete({ _id: req.params.circleId, owner: req.user.id }).lean();
     if (!deleted) return res.status(404).json({ error: "Círculo no encontrado" });

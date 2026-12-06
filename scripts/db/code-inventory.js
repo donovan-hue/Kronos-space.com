@@ -61,11 +61,11 @@ function countMatches(source, pattern) {
   return matches ? matches.length : 0;
 }
 
-/** Prefijos reales de montaje leídos de server.js (no inventados). */
+/** Prefijos reales de montaje leídos de http/registerRoutes.js (no inventados). */
 function mountedPrefixes() {
-  const source = fs.readFileSync(path.join(SERVER_SRC, "server.js"), "utf8");
+  const source = fs.readFileSync(path.join(SERVER_SRC, "http", "registerRoutes.js"), "utf8");
   const routes = new Map();
-  const pattern = /app\.use\(\s*"(\/[^"]*)"\s*,\s*(?:[A-Za-z0-9_]+\s*,\s*)*([A-Za-z0-9_]+)\s*\)/g;
+  const pattern = /app\.use\(\s*"(\/[^"]*)"[\s\S]*?,\s*([A-Za-z0-9_]+)\s*\)\s*;/g;
   let match;
 
   while ((match = pattern.exec(source)) !== null) {
@@ -73,7 +73,7 @@ function mountedPrefixes() {
   }
 
   const imports = new Map();
-  const importPattern = /const\s+(?:\{\s*router:\s*)?([A-Za-z0-9_]+)\s*\}?\s*=\s*require\("\.\/(modules\/[^"]+)"\)/g;
+  const importPattern = /const\s+(?:\{\s*router:\s*)?([A-Za-z0-9_]+)\s*\}?\s*=\s*require\("\.\.\/(modules\/[^"]+)"\)/g;
 
   while ((match = importPattern.exec(source)) !== null) {
     imports.set(match[1], `${match[2]}.js`);

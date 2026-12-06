@@ -88,7 +88,7 @@ function probarCableado() {
   seccion("1. CABLEADO LOCAL (sin red, coste 0)");
   const { getAIProviderConfig } = require(path.join(SERVIDOR, "src/config/aiProviders.js"));
   const { ajustesVoz } = require(path.join(SERVIDOR, "src/modules/voices/voiceSettings.js"));
-  const fuenteServidor = fs.readFileSync(path.join(SERVIDOR, "src/server.js"), "utf-8");
+  const fuenteServidor = fs.readFileSync(path.join(SERVIDOR, "src/http/registerRoutes.js"), "utf-8");
 
   const capacidades = [
     ["imagen", "image", "/api/ai/images"],

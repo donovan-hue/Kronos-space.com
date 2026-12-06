@@ -117,7 +117,11 @@ export default function StoryArchive() {
     setCargandoMas(true);
     try {
       const resultado = await getMyStoryArchive({ page: pagina + 1 });
-      setStories((actual) => [...actual, ...resultado.stories]);
+      setStories((actual) => {
+        const vistos = new Set(actual.map((item) => String(item._id)));
+        const nuevas = resultado.stories.filter((item) => !vistos.has(String(item._id)));
+        return [...actual, ...nuevas];
+      });
       setHayMas(resultado.hayMas);
       setPagina(resultado.page);
       if (resultado.total !== null) setTotal(resultado.total);
@@ -288,6 +292,7 @@ export default function StoryArchive() {
       {viewerIndex >= 0 && stories.length > 0 && (
         <StoryViewer
           groups={[{ author: { _id: me.id, username: me.username, displayName: me.displayName, avatar: me.avatar }, stories }]}
+          startStoryIndex={viewerIndex}
           onClose={() => setViewerIndex(-1)}
           onChanged={load}
         />

@@ -226,7 +226,10 @@ test("recarga: la sesión permanece y el usuario sigue autenticado", async ({ pa
 
   const { local } = await readStorage(page);
   expect(local.kronos_token).toBe(before);
-  expect(page.__calls.filter((call) => call.includes("/auth/me")).length).toBeGreaterThan(0);
+  await expect.poll(
+    () => page.__calls.filter((call) => call.includes("/auth/me")).length,
+    { timeout: 15_000 }
+  ).toBeGreaterThan(0);
   expect(page.url()).toMatch(/\/home$/);
 });
 

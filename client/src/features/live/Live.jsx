@@ -889,7 +889,7 @@ export default function Live() {
           {hosting && (
             <div className="k-live-ban">
               {otherParticipants.length > 0 && (
-                <div className="k-live-roster" aria-label="Participantes en la sala">
+                <div aria-label="Participantes en la sala">
                   <small className="k-muted">Participantes activos</small>
                   <div className="k-button-group">
                     {otherParticipants.map((entry) => {
@@ -925,7 +925,7 @@ export default function Live() {
                 {busy === "ban" ? "Expulsando…" : "Expulsar"}
               </button>
               {bans.length > 0 && (
-                <div className="k-live-bans-list" aria-label="Usuarios expulsados">
+                <div aria-label="Usuarios expulsados">
                   <small className="k-muted">Expulsados ({bans.length})</small>
                   <div className="k-button-group">
                     {bans.map((ban) => {

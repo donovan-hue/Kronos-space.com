@@ -419,8 +419,9 @@ test("034: editar y retirar tienen pantalla y servicio, no solo ruta", () => {
   assert.match(pantalla, /eliminarPista/);
   assert.match(pantalla, /actualizarVoz/);
   assert.match(pantalla, /eliminarVoz/);
-  // Retirar pide confirmación: no se deshace desde la pantalla.
-  assert.match(pantalla, /window\.confirm\(/);
+  // Retirar pide confirmación mediante useConfirm (con fallback a window.confirm fuera de ConfirmProvider).
+  assert.match(pantalla, /useConfirm/);
+  assert.match(pantalla, /await confirm\(/);
   // El mensaje distingue archivo borrado de archivo conservado.
   assert.match(pantalla, /resultado\?\.archivoBorrado/);
 });

@@ -41,15 +41,19 @@ router.get("/creator", auth, requireUser, async (req, res) => {
     const days = parseWindowDays(req.query.days);
     const to = new Date();
     const from = new Date(to.getTime() - days * 24 * 60 * 60 * 1000);
+    const timelineFrom = new Date(to.getTime() - (TIMELINE_DAYS - 1) * 24 * 60 * 60 * 1000);
+    timelineFrom.setUTCHours(0, 0, 0, 0);
+    const queryFrom = from < timelineFrom ? from : timelineFrom;
 
-    const [user, posts] = await Promise.all([
+    const [user, allPosts] = await Promise.all([
       User.findById(req.user.id).select("followers").lean(),
-      Post.find({ author: req.user.id, createdAt: { $gte: from, $lte: to } })
+      Post.find({ author: req.user.id, createdAt: { $gte: queryFrom, $lte: to } })
         .select("content media likes comments savedBy createdAt")
         .sort({ createdAt: -1 })
         .lean()
     ]);
 
+    const posts = allPosts.filter((post) => new Date(post.createdAt) >= from);
     const postIds = posts.map((post) => post._id);
     const remixesReceived = postIds.length
       ? await Post.countDocuments({ "lineage.derivedFrom": { $in: postIds } })
@@ -84,8 +88,6 @@ router.get("/creator", auth, requireUser, async (req, res) => {
 
     // Serie de los últimos TIMELINE_DAYS días (independiente de la
     // ventana): publicaciones e interacciones por día.
-    const timelineFrom = new Date(to.getTime() - (TIMELINE_DAYS - 1) * 24 * 60 * 60 * 1000);
-    timelineFrom.setUTCHours(0, 0, 0, 0);
     const timeline = [];
     const byDay = new Map();
     for (let index = 0; index < TIMELINE_DAYS; index += 1) {
@@ -95,12 +97,15 @@ router.get("/creator", auth, requireUser, async (req, res) => {
       timeline.push(bucket);
       byDay.set(key, bucket);
     }
-    for (const post of ranked) {
+    for (const post of allPosts) {
       const key = dayKey(new Date(post.createdAt));
       const bucket = byDay.get(key);
       if (!bucket) continue;
+      const likes = Array.isArray(post.likes) ? post.likes.length : 0;
+      const comments = Array.isArray(post.comments) ? post.comments.length : 0;
+      const saves = Array.isArray(post.savedBy) ? post.savedBy.length : 0;
       bucket.posts += 1;
-      bucket.interactions += post.interactions;
+      bucket.interactions += likes + comments + saves;
     }
 
     const topPosts = [...ranked]

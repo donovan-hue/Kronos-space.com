@@ -10,6 +10,7 @@ vi.mock("../src/services/capsulesService", () => ({
   cancelCapsule: vi.fn(),
   createCapsule: vi.fn(),
   deleteCapsule: vi.fn(),
+  getCapsule: vi.fn(),
   getCapsules: vi.fn(),
   inviteCapsuleContributor: vi.fn(),
   sealCapsule: vi.fn()

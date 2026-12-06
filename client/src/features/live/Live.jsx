@@ -221,8 +221,8 @@ export default function Live() {
 
   useEffect(() => {
     const token = getToken();
-    const socket = token ? connectSocket(token) : getSocket();
-    if (!socket) return undefined;
+    const initialSocket = token ? connectSocket(token) : getSocket();
+    let boundSocket = null;
 
     function onPeerJoined(payload) {
       const peerId = String(payload?.peerId || "");
@@ -263,7 +263,7 @@ export default function Live() {
           }
           const answer = await pc.createAnswer();
           await pc.setLocalDescription(answer);
-          socket.emit("live:signal", {
+          boundSocket?.emit("live:signal", {
             roomId,
             targetPeerId: fromPeerId,
             signal: { type: "answer", sdp: pc.localDescription.toJSON() }
@@ -330,24 +330,47 @@ export default function Live() {
       else if (code === "LIVE_NOT_IN_ROOM") setError("Todavía no estás dentro de la sala.");
     }
 
-    socket.on("live:peer-joined", onPeerJoined);
-    socket.on("live:peer-left", onPeerLeft);
-    socket.on("live:signal", onSignal);
-    socket.on("live:room-ended", onEnded);
-    socket.on("live:viewer-count", onCount);
-    socket.on("live:invited", onInvited);
-    socket.on("live:room-started", onStarted);
-    socket.on("live:error", onError);
+    function onParticipantBanned(payload) {
+      if (!activeRef.current || String(payload?.roomId || "") !== String(activeRef.current._id)) return;
+      onPeerLeft({ peerId: payload?.userId });
+    }
+
+    function detach(target) {
+      if (!target) return;
+      target.off("live:peer-joined", onPeerJoined);
+      target.off("live:peer-left", onPeerLeft);
+      target.off("live:participant-banned", onParticipantBanned);
+      target.off("live:signal", onSignal);
+      target.off("live:room-ended", onEnded);
+      target.off("live:viewer-count", onCount);
+      target.off("live:invited", onInvited);
+      target.off("live:room-started", onStarted);
+      target.off("live:error", onError);
+    }
+
+    function attach(target) {
+      if (boundSocket === target) return;
+      detach(boundSocket);
+      boundSocket = target || null;
+      if (!boundSocket) return;
+      boundSocket.on("live:peer-joined", onPeerJoined);
+      boundSocket.on("live:peer-left", onPeerLeft);
+      boundSocket.on("live:participant-banned", onParticipantBanned);
+      boundSocket.on("live:signal", onSignal);
+      boundSocket.on("live:room-ended", onEnded);
+      boundSocket.on("live:viewer-count", onCount);
+      boundSocket.on("live:invited", onInvited);
+      boundSocket.on("live:room-started", onStarted);
+      boundSocket.on("live:error", onError);
+    }
+
+    attach(initialSocket);
+    const sync = () => attach(getSocket());
+    window.addEventListener("kronos:socket-changed", sync);
 
     return () => {
-      socket.off("live:peer-joined", onPeerJoined);
-      socket.off("live:peer-left", onPeerLeft);
-      socket.off("live:signal", onSignal);
-      socket.off("live:room-ended", onEnded);
-      socket.off("live:viewer-count", onCount);
-      socket.off("live:invited", onInvited);
-      socket.off("live:room-started", onStarted);
-      socket.off("live:error", onError);
+      window.removeEventListener("kronos:socket-changed", sync);
+      detach(boundSocket);
     };
   }, [closePeers, ensurePeer, offerTo, refresh, stopLocal]);
 
@@ -624,9 +647,6 @@ export default function Live() {
       .then((mensajes) => { if (vigente) setChat(mensajes); })
       .catch(() => { if (vigente) setChat([]); });
 
-    const socket = getSocket();
-    if (!socket) return () => { vigente = false; };
-
     const recibir = (payload) => {
       if (String(payload?.roomId || "") !== String(active._id)) return;
       setChat((actual) => [...actual.slice(-99), payload.message]);
@@ -637,12 +657,28 @@ export default function Live() {
       exitRoom(false);
     };
 
-    socket.on("live:chat", recibir);
-    socket.on("live:banned", expulsado);
+    let boundSocket = null;
+    const detach = (target) => {
+      if (!target) return;
+      target.off("live:chat", recibir);
+      target.off("live:banned", expulsado);
+    };
+    const attach = (target) => {
+      if (boundSocket === target) return;
+      detach(boundSocket);
+      boundSocket = target || null;
+      if (!boundSocket) return;
+      boundSocket.on("live:chat", recibir);
+      boundSocket.on("live:banned", expulsado);
+    };
+
+    attach(getSocket());
+    const sync = () => attach(getSocket());
+    window.addEventListener("kronos:socket-changed", sync);
     return () => {
       vigente = false;
-      socket.off("live:chat", recibir);
-      socket.off("live:banned", expulsado);
+      window.removeEventListener("kronos:socket-changed", sync);
+      detach(boundSocket);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active?._id]);

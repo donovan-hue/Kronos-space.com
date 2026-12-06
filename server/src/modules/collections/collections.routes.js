@@ -5,6 +5,7 @@ const Post = require("../posts/Post");
 const auth = require("../../middleware/auth");
 const { requireUser } = require("../../middleware/permissions");
 const { loadViewerScope, canViewPost, canViewPostWithScope } = require("../posts/audience.service");
+const { feedConstraints, canInteract } = require("../moderation/moderation.service");
 const normalizePost = require("../posts/normalizePost");
 
 const { validId } = require("../../utils/queryHelpers");
@@ -113,16 +114,23 @@ router.get("/:collectionId/posts", auth, requireUser, async (req, res) => {
     // A collection can outlive a follow relationship or a moderation change.
     // Filter the complete bounded collection before slicing so invisible posts
     // neither leak through pagination nor create empty pages.
-    const candidates = await Post.find({ _id: { $in: collection.posts || [] }, "moderation.hidden": { $ne: true } })
-      .populate("author", "username displayName avatar")
-      .populate("comments.user", "username displayName avatar")
-      .sort({ createdAt: -1, _id: -1 })
-      .lean();
-    // FASE 7 — la comprobación de audiencia se hacía consulta a consulta
-    // dentro del bucle (hasta 500 publicaciones = ~1500 consultas). El
-    // ámbito del espectador se carga una vez y el filtrado es en memoria,
-    // con exactamente las mismas reglas.
-    const scope = await loadViewerScope(req.user.id);
+    const [constraints, scope] = await Promise.all([
+      feedConstraints(req.user.id),
+      loadViewerScope(req.user.id)
+    ]);
+    const hiddenSet = new Set((constraints._id?.$nin || []).map((id) => String(id)));
+    const candidateIds = (collection.posts || []).filter((id) => !hiddenSet.has(String(id)));
+    const queryFilter = {
+      ...constraints,
+      _id: { $in: candidateIds }
+    };
+    const candidates = candidateIds.length
+      ? await Post.find(queryFilter)
+        .populate("author", "username displayName avatar")
+        .populate("comments.user", "username displayName avatar")
+        .sort({ createdAt: -1, _id: -1 })
+        .lean()
+      : [];
     const visible = [];
     for (const post of candidates) {
       if (canViewPostWithScope(post, scope)) visible.push(normalizePost(post, req.user.id));
@@ -148,6 +156,10 @@ router.post("/:collectionId/posts/:postId", auth, requireUser, async (req, res) 
     const post = await Post.findById(postId).select("author audience moderation").lean();
     if (!post || post.moderation?.hidden || !(await canViewPost(post, req.user.id))) {
       return res.status(404).json({ error: "Publicación no encontrada" });
+    }
+    const relation = await canInteract(req.user.id, post.author);
+    if (!relation.allowed) {
+      return res.status(403).json({ error: relation.message, code: relation.code });
     }
     const updated = await SavedCollection.findOneAndUpdate(
       {

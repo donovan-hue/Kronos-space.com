@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Hourglass, Lock, Trash2, Unlock, UserPlus } from "lucide-react";
 import Spinner from "../../components/ui/Spinner";
 import {
@@ -6,6 +6,7 @@ import {
   cancelCapsule,
   createCapsule,
   deleteCapsule,
+  getCapsule,
   getCapsules,
   inviteCapsuleContributor,
   sealCapsule
@@ -72,6 +73,7 @@ export default function Capsules() {
   const [newMessage, setNewMessage] = useState("");
   const [inviteUsername, setInviteUsername] = useState("");
   const [confirming, setConfirming] = useState("");
+  const detailReqRef = useRef(0);
 
   const load = useCallback(async () => {
     try {
@@ -99,6 +101,22 @@ export default function Capsules() {
       const others = current.filter((capsule) => capsule._id !== next._id);
       return [next, ...others].sort((a, b) => new Date(a.opensAt) - new Date(b.opensAt));
     });
+  }
+
+  async function selectCapsule(capsuleId) {
+    setSelectedId(capsuleId);
+    setConfirming("");
+    const reqId = ++detailReqRef.current;
+    try {
+      const fresh = await getCapsule(capsuleId);
+      if (fresh && fresh._id && detailReqRef.current === reqId) {
+        replaceCapsule(fresh);
+      }
+    } catch (requestError) {
+      if (detailReqRef.current === reqId) {
+        setError(requestError?.response?.data?.error || "No se pudo abrir el detalle de la cápsula.");
+      }
+    }
   }
 
   async function handleCreate(event) {
@@ -222,7 +240,7 @@ export default function Capsules() {
                 key={capsule._id}
                 type="button"
                 className={`k-capsule-card ${selectedId === capsule._id ? "is-selected" : ""}`}
-                onClick={() => setSelectedId(capsule._id)}
+                onClick={() => selectCapsule(capsule._id)}
                 aria-pressed={selectedId === capsule._id}
               >
                 <span className="k-capsule-card-head">

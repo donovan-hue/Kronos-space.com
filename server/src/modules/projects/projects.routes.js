@@ -3,9 +3,15 @@ const express = require("express");
 const Project = require("./Project");
 const auth = require("../../middleware/auth");
 const { requireUser } = require("../../middleware/permissions");
+const { findUnauthorizedUpload } = require("../../middleware/mediaAcl");
 const { validId } = require("../../utils/queryHelpers");
 
 const router = express.Router();
+const MAX_URL_LENGTH = 2000;
+
+function isValidMediaUrl(url) {
+  return !url || (url.length <= MAX_URL_LENGTH && (url.startsWith("/uploads/") || /^https?:\/\//i.test(url)));
+}
 
 const {
   FORMATOS,
@@ -28,13 +34,21 @@ function parseScenes(raw) {
     return { error: `Un proyecto admite hasta ${MAX_SCENES} escenas` };
   }
 
-  const scenes = raw.map((scene, index) => ({
-    order: Number.isFinite(Number(scene?.order)) ? Number(scene.order) : index,
-    title: clamp(scene?.title, MAX_SCENE_TITLE),
-    script: clamp(scene?.script, MAX_SCRIPT),
-    mediaUrl: typeof scene?.mediaUrl === "string" ? scene.mediaUrl.trim() : "",
-    mediaType: ["image", "video", "audio"].includes(scene?.mediaType) ? scene.mediaType : ""
-  }));
+  const scenes = [];
+  for (let index = 0; index < raw.length; index += 1) {
+    const scene = raw[index];
+    const mediaUrl = typeof scene?.mediaUrl === "string" ? scene.mediaUrl.trim() : "";
+    if (!isValidMediaUrl(mediaUrl)) {
+      return { error: "URL de media de escena no válida" };
+    }
+    scenes.push({
+      order: Number.isFinite(Number(scene?.order)) ? Number(scene.order) : index,
+      title: clamp(scene?.title, MAX_SCENE_TITLE),
+      script: clamp(scene?.script, MAX_SCRIPT),
+      mediaUrl,
+      mediaType: ["image", "video", "audio"].includes(scene?.mediaType) ? scene.mediaType : ""
+    });
+  }
 
   return { scenes };
 }
@@ -133,6 +147,17 @@ router.post("/", auth, requireUser, async (req, res) => {
     const format = parseFormat(req.body?.format);
     const { scenes, error } = parseScenes(req.body?.scenes);
     if (error) return res.status(400).json({ error });
+    const musicUrl = typeof req.body?.musicUrl === "string" ? req.body.musicUrl.trim() : "";
+    if (!isValidMediaUrl(musicUrl)) {
+      return res.status(400).json({ error: "URL de música no válida" });
+    }
+    const unauthorized = await findUnauthorizedUpload(
+      [musicUrl, ...scenes.map((scene) => scene.mediaUrl)],
+      req.user.id
+    );
+    if (unauthorized) {
+      return res.status(403).json({ error: "No tienes permiso para usar un archivo ajeno", code: "MEDIA_FORBIDDEN" });
+    }
 
     const project = await Project.create({
       owner: req.user.id,
@@ -141,7 +166,7 @@ router.post("/", auth, requireUser, async (req, res) => {
       format,
       scenes,
       musicTitle: clamp(req.body?.musicTitle, 160),
-      musicUrl: typeof req.body?.musicUrl === "string" ? req.body.musicUrl.trim() : ""
+      musicUrl
     });
 
     return res.status(201).json({ project: present(project) });
@@ -189,8 +214,14 @@ router.patch("/:projectId", auth, requireUser, async (req, res) => {
     if (req.body?.brief !== undefined) project.brief = clamp(req.body.brief, MAX_BRIEF);
     if (req.body?.format !== undefined) project.format = parseFormat(req.body.format, project.format);
     if (req.body?.musicTitle !== undefined) project.musicTitle = clamp(req.body.musicTitle, 160);
+    const urlsToVerify = [];
     if (req.body?.musicUrl !== undefined) {
-      project.musicUrl = typeof req.body.musicUrl === "string" ? req.body.musicUrl.trim() : "";
+      const musicUrl = typeof req.body.musicUrl === "string" ? req.body.musicUrl.trim() : "";
+      if (!isValidMediaUrl(musicUrl)) {
+        return res.status(400).json({ error: "URL de música no válida" });
+      }
+      project.musicUrl = musicUrl;
+      if (musicUrl) urlsToVerify.push(musicUrl);
     }
     if (req.body?.archived !== undefined) project.archived = Boolean(req.body.archived);
 
@@ -198,6 +229,15 @@ router.patch("/:projectId", auth, requireUser, async (req, res) => {
       const { scenes, error } = parseScenes(req.body.scenes);
       if (error) return res.status(400).json({ error });
       project.scenes = scenes;
+      for (const scene of scenes) {
+        if (scene.mediaUrl) urlsToVerify.push(scene.mediaUrl);
+      }
+    }
+    if (urlsToVerify.length) {
+      const unauthorized = await findUnauthorizedUpload(urlsToVerify, req.user.id);
+      if (unauthorized) {
+        return res.status(403).json({ error: "No tienes permiso para usar un archivo ajeno", code: "MEDIA_FORBIDDEN" });
+      }
     }
 
     await project.save();

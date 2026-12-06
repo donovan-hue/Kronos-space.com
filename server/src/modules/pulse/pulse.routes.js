@@ -46,16 +46,29 @@ router.get("/", auth, requireUser, async (req, res) => {
     const moreTags = signals.filter((signal) => signal.direction === "more").map((signal) => signal.tag);
 
     const base = applyFeedPreferences(await feedConstraints(req.user.id), req.user.id, preferences);
+    const hiddenIds = Array.isArray(base._id?.$nin) ? base._id.$nin : [];
+    const baseWithoutId = { ...base };
+    delete baseWithoutId._id;
+
+    const mergedExcludedIds = [...new Map([...hiddenIds, ...seenIds].map((id) => [String(id), id])).values()];
+    const baseAnd = Array.isArray(baseWithoutId.$and) ? [...baseWithoutId.$and] : [];
+    if (lessTags.length) {
+      baseAnd.push({ hashtags: { $nin: lessTags } });
+    }
     const pulsoFilter = {
-      ...base,
-      ...(seenIds.length ? { _id: { $nin: seenIds } } : {}),
-      ...(lessTags.length ? { hashtags: { $nin: lessTags } } : {})
+      ...baseWithoutId,
+      ...(mergedExcludedIds.length ? { _id: { $nin: mergedExcludedIds } } : {}),
+      ...(baseAnd.length ? { $and: baseAnd } : {})
     };
     const visibleFilter = await withAudienceFilter(pulsoFilter, req.user.id, scope);
 
-    // Las señales "more" encabenzan la sesión cuando existen candidatos.
+    // Las señales "more" encabezan la sesión sin anular `lessTags` ni `interests`.
+    const prioritizedFilter = {
+      ...visibleFilter,
+      $and: [...(Array.isArray(visibleFilter.$and) ? visibleFilter.$and : []), { hashtags: { $in: moreTags } }]
+    };
     const prioritized = moreTags.length
-      ? await Post.find({ ...visibleFilter, hashtags: { $in: moreTags } })
+      ? await Post.find(prioritizedFilter)
         .populate("author", "username displayName avatar")
         .populate("comments.user", "username displayName avatar")
         .populate({ path: "lineage.derivedFrom", select: "author", populate: { path: "author", select: "username displayName" } })
@@ -68,12 +81,13 @@ router.get("/", auth, requireUser, async (req, res) => {
     let rest = [];
     if (remaining > 0) {
       const excludeIds = [
-        ...seenIds,
-        ...prioritized.map((post) => post._id)
+        ...new Map(
+          [...mergedExcludedIds, ...prioritized.map((post) => post._id)].map((id) => [String(id), id])
+        ).values()
       ];
       const restFilter = await withAudienceFilter({
-        ...base,
-        ...(lessTags.length ? { hashtags: { $nin: lessTags } } : {}),
+        ...baseWithoutId,
+        ...(baseAnd.length ? { $and: baseAnd } : {}),
         ...(excludeIds.length ? { _id: { $nin: excludeIds } } : {})
       }, req.user.id, scope);
       rest = await Post.find(restFilter)

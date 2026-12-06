@@ -1,4 +1,5 @@
 const express = require("express");
+const mongoose = require("mongoose");
 
 const Project = require("./Project");
 const auth = require("../../middleware/auth");
@@ -73,7 +74,9 @@ function presentVersion(version, { withSnapshot = false } = {}) {
     _id: version._id,
     label: version.label || "",
     createdAt: version.createdAt,
-    scenesCount: version.snapshot?.scenes?.length || 0
+    scenesCount: Number.isInteger(version.scenesCount)
+      ? version.scenesCount
+      : (version.snapshot?.scenes?.length || 0)
   };
   if (!withSnapshot) return base;
   return {
@@ -121,10 +124,27 @@ function findOwned(projectId, ownerId, projection) {
 router.get("/", auth, requireUser, async (req, res) => {
   try {
     const archived = req.query.archived === "true";
-    const projects = await Project.find({ owner: req.user.id, archived }, "-versions.snapshot")
-      .sort({ updatedAt: -1 })
-      .limit(80)
-      .lean();
+    const projects = await Project.aggregate([
+      { $match: { owner: new mongoose.Types.ObjectId(req.user.id), archived } },
+      { $sort: { updatedAt: -1 } },
+      { $limit: 80 },
+      {
+        $addFields: {
+          versions: {
+            $map: {
+              input: { $ifNull: ["$versions", []] },
+              as: "version",
+              in: {
+                _id: "$$version._id",
+                label: "$$version.label",
+                createdAt: "$$version.createdAt",
+                scenesCount: { $size: { $ifNull: ["$$version.snapshot.scenes", []] } }
+              }
+            }
+          }
+        }
+      }
+    ]);
 
     return res.json({ projects: projects.map((project) => present(project)) });
   } catch (error) {

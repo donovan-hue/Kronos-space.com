@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { nuevoIdDeApoyo, sendCreatorTip } from "../../services/supportService";
 import {
   Dialog,
@@ -33,6 +33,16 @@ export default function SupportDialog({ open, creator, onClose, onSuccess }) {
     if (!idIntento.current) idIntento.current = nuevoIdDeApoyo();
     return idIntento.current;
   }
+
+  useEffect(() => {
+    if (!open) {
+      setSelectedTier("stardust");
+      setMessage("");
+      setAnonymous(false);
+      setError("");
+      idIntento.current = null;
+    }
+  }, [open, creator?._id]);
 
   // KRONOS-UIX-AUDIT: el diálogo usaba las clases `.k-dialog-backdrop` /
   // `.k-dialog` / `.k-dialog-header`, inexistentes en todo el sistema de
@@ -85,6 +95,7 @@ export default function SupportDialog({ open, creator, onClose, onSuccess }) {
               <button
                 key={tier.id}
                 type="button"
+                aria-pressed={selectedTier === tier.id}
                 className={`k-button ${selectedTier === tier.id ? "k-button-primary" : "k-button-secondary"}`}
                 onClick={() => {
                   setSelectedTier(tier.id);

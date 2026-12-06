@@ -35,6 +35,25 @@ export default function PostMoreMenu({
         .catch(() => {
           showToast("No se pudo copiar el enlace", { tone: "error" });
         });
+      return;
+    }
+    try {
+      const area = document.createElement("textarea");
+      area.value = url;
+      area.setAttribute("readonly", "");
+      area.style.position = "fixed";
+      area.style.opacity = "0";
+      document.body.appendChild(area);
+      area.select();
+      const copied = typeof document.execCommand === "function" && document.execCommand("copy");
+      document.body.removeChild(area);
+      if (copied) {
+        showToast("Enlace copiado al portapapeles", { tone: "success" });
+      } else {
+        showToast("No se pudo copiar el enlace en este navegador", { tone: "error" });
+      }
+    } catch {
+      showToast("No se pudo copiar el enlace en este navegador", { tone: "error" });
     }
   }
 

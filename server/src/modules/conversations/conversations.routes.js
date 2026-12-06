@@ -124,7 +124,7 @@ router.post("/", auth, requireUser, async (req, res) => {
 
     if (existingUsers.length !== memberIds.length) {
       return res.status(400).json({
-        error: "Un o más usuarios no existen",
+        error: "Uno o más usuarios no existen",
         code: "USERS_NOT_FOUND"
       });
     }
@@ -602,7 +602,7 @@ router.patch("/:conversationId/members", auth, requireUser, async (req, res) => 
 
       if (existingUsers.length !== add.length) {
         return res.status(400).json({
-          error: "Un o más usuarios no existen",
+          error: "Uno o más usuarios no existen",
           code: "USERS_NOT_FOUND"
         });
       }

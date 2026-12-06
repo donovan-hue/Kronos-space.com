@@ -114,7 +114,7 @@ mongoTest("analytics: la analítica refleja solo la obra propia de la ventana", 
   // Segunda publicación propia para la serie temporal.
   await createPost(creator.token, {
     content: "Otra obra propia",
-    media: { url: "/uploads/media/e2e-otra.jpg", type: "image" }
+    media: { url: `/uploads/media/e2e-otra-${crypto.randomBytes(6).toString("hex")}.jpg`, type: "image" }
   });
 
   const analytics = await request("/api/analytics/creator", { token: creator.token });
@@ -145,7 +145,7 @@ mongoTest("analytics: los remixes recibidos se cuentan y la ventana se acota", a
 
   const original = await createPost(creator.token, {
     content: "Obra remezclable",
-    media: { url: "/uploads/media/e2e-remixable.jpg", type: "image" }
+    media: { url: `/uploads/media/e2e-remixable-${crypto.randomBytes(6).toString("hex")}.jpg`, type: "image" }
   });
   const remix = await request(`/api/posts/${original._id}/remix`, {
     method: "POST",

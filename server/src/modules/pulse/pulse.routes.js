@@ -38,7 +38,7 @@ router.get("/", auth, requireUser, async (req, res) => {
     const scope = await loadViewerScope(req.user.id);
     const preferences = await getFeedPreferences(req.user.id, scope.viewer);
     const [seen, signals] = await Promise.all([
-      SeenPost.find({ user: req.user.id }).select("post").lean(),
+      SeenPost.find({ user: req.user.id }).sort({ seenAt: -1 }).limit(5000).select("post").lean(),
       FeedSignal.find({ user: req.user.id }).lean()
     ]);
     const seenIds = seen.map((item) => item.post);

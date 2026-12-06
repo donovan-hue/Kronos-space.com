@@ -62,6 +62,9 @@ export default function VideoGenerator() {
         setProgress(Number(generation.progress) || 0);
         if (generation.videoUrl) setVideoUrl(generation.videoUrl);
         if (generation.error) setMessage(generation.error);
+        if (generation.status && !["queued", "processing"].includes(generation.status)) {
+          loadHistory();
+        }
       } catch {
         // El historial y la siguiente iteración mantienen el último estado conocido.
       }

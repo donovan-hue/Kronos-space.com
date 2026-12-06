@@ -22,7 +22,7 @@ const EMPTY_RESULTS = { users: [], posts: [], totals: {}, hasMore: {} };
 /** BLOQUE 009 — una pantalla para /search y /explore, con búsquedas reales. */
 export default function UserSearch() {
   const queryClient = useQueryClient();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [query, setQuery] = useState("");
   const [scope, setScope] = useState("all");
   // La búsqueda se dispara al enviar (botón/Enter), no por tecleo: aquí
@@ -49,14 +49,17 @@ export default function UserSearch() {
 
   // Descubrimiento (bloque 1.2): solo se pide mientras no hay una búsqueda
   // hecha, para no tapar el resultado que la persona pidió con sugerencias.
+  const hasSubmittedSearch = submitted.trim().length >= 2;
   const trendingQuery = useQuery({
     queryKey: queryKeys.trending(7),
     queryFn: () => getTendencias({ dias: 7, limite: 8 }),
+    enabled: !hasSubmittedSearch,
     staleTime: 5 * 60_000,
   });
   const suggestionsQuery = useQuery({
     queryKey: queryKeys.suggestions(6),
     queryFn: () => getSugerenciasDeSeguir({ limite: 6 }),
+    enabled: !hasSubmittedSearch,
     staleTime: 5 * 60_000,
   });
 
@@ -83,12 +86,31 @@ export default function UserSearch() {
     setQuery("");
     setSubmitted("");
     setActionError("");
+    if (searchParams.has("q") || searchParams.has("tag")) {
+      const next = new URLSearchParams(searchParams);
+      next.delete("q");
+      next.delete("tag");
+      setSearchParams(next, { replace: true });
+    }
   }
 
   async function retrySearch() {
     if (!submitted) return;
     setActionError("");
     await searchQuery.refetch();
+  }
+
+  function appendUniqueById(existingList = [], incomingList = []) {
+    const seen = new Set(existingList.map((item) => String(item?._id || "")));
+    return [
+      ...existingList,
+      ...incomingList.filter((item) => {
+        const key = String(item?._id || "");
+        if (!key || seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      })
+    ];
   }
 
   async function handleLoadMore(resultScope) {
@@ -102,10 +124,10 @@ export default function UserSearch() {
       queryClient.setQueryData(queryKeys.search(submitted, scope), (current) => {
         const existing = current || EMPTY_RESULTS;
         const users = resultScope === "users"
-          ? [...(existing.users || []), ...(nextResults.users || [])]
+          ? appendUniqueById(existing.users || [], nextResults.users || [])
           : existing.users || [];
         const posts = resultScope === "posts"
-          ? [...(existing.posts || []), ...(nextResults.posts || [])]
+          ? appendUniqueById(existing.posts || [], nextResults.posts || [])
           : existing.posts || [];
         return {
           ...existing,

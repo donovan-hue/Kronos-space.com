@@ -109,6 +109,9 @@ export default function KairosHistory() {
       else if (item.kind === "video") await deleteVideo(item._id);
       else await deleteScript(item._id);
       setItems((current) => current.filter((entry) => !(entry.kind === item.kind && entry._id === item._id)));
+      if (item.kind === "image" || item.kind === "video") {
+        queryClient.invalidateQueries({ queryKey: queryKeys.kairosMedia });
+      }
     } catch (requestError) {
       setActionError(requestError.response?.data?.error || "No se pudo eliminar la generación.");
     } finally {

@@ -610,19 +610,22 @@ mongoTest("V03 errores: ID de publicación inválido da 400 y ausente da 404", a
 
 mongoTest("V03 estudio: guarda en MongoDB y recupera en HTTP la receta completa del montaje", async () => {
   const author = await registerUser("studio");
+  const runTag = crypto.randomBytes(6).toString("hex");
+  const sourceVideoUrl = `/uploads/media/studio-source-${runTag}.webm`;
+  const sourceImageUrl = `/uploads/media/studio-image-${runTag}.png`;
   const media = {
-    type: "video", url: "/uploads/media/studio-source.webm", mimeType: "video/webm",
+    type: "video", url: sourceVideoUrl, mimeType: "video/webm",
     width: 1080, height: 1920, duration: 10, trim: { start: 1, end: 9, muted: false },
-    music: { trackId: "studio-track", url: "/uploads/music/studio.mp3", inicio: 2, fin: 14, volumen: 0.4, fundidoEntrada: 0.3, fundidoSalida: 0.5 },
+    music: { trackId: "studio-track", url: `/uploads/music/studio-${runTag}.mp3`, inicio: 2, fin: 14, volumen: 0.4, fundidoEntrada: 0.3, fundidoSalida: 0.5 },
     edit: {
       version: 1, medida: "9:16", corte: { inicio: 1, fin: 9, silenciar: false },
       filtro: { id: "negro", intensidad: 0.8 }, ajustes: { brillo: 1.2, vineta: 0.3 },
       texto: { contenido: "Montaje guardado", posicion: "arriba", tamano: 1.2, color: "#ffffff", fondo: true },
-      voz: { url: "/uploads/voices/studio.webm", tipo: "propia", inicio: 0.75, fin: 9, volumen: 0.6, fundidoEntrada: 0.2, fundidoSalida: 0.3 },
+      voz: { url: `/uploads/voices/studio-${runTag}.webm`, tipo: "propia", inicio: 0.75, fin: 9, volumen: 0.6, fundidoEntrada: 0.2, fundidoSalida: 0.3 },
       clips: [
-        { tipo: "video", url: "/uploads/media/studio-source.webm", duracion: 10, inicio: 2, fin: 6, velocidad: 2 },
-        { tipo: "image", url: "/uploads/media/studio-image.png", duracion: 1.5, transicion: { tipo: "fundido", duracion: 0.5 } },
-        { tipo: "video", url: "/uploads/media/studio-source.webm", duracion: 10, inicio: 1, fin: 4, velocidad: 0.5, transicion: { tipo: "barrido", duracion: 0.4 } }
+        { tipo: "video", url: sourceVideoUrl, duracion: 10, inicio: 2, fin: 6, velocidad: 2 },
+        { tipo: "image", url: sourceImageUrl, duracion: 1.5, transicion: { tipo: "fundido", duracion: 0.5 } },
+        { tipo: "video", url: sourceVideoUrl, duracion: 10, inicio: 1, fin: 4, velocidad: 0.5, transicion: { tipo: "barrido", duracion: 0.4 } }
       ]
     }
   };
@@ -656,7 +659,8 @@ mongoTest("V03 estudio: guarda en MongoDB y recupera en HTTP la receta completa 
 
 mongoTest("V03 estudio: persiste una sola toma con velocidad y un archivo exportado sin repetir receta", async () => {
   const author = await registerUser("speed");
-  const clip = { tipo: "video", url: "/uploads/media/studio-speed.webm", duracion: 10, inicio: 2, fin: 6, velocidad: 2 };
+  const speedTag = crypto.randomBytes(6).toString("hex");
+  const clip = { tipo: "video", url: `/uploads/media/studio-speed-${speedTag}.webm`, duracion: 10, inicio: 2, fin: 6, velocidad: 2 };
   for (const [label, edit] of [["speed", { corte: { inicio: 2, fin: 6 }, clips: [clip] }], ["rendered", null]]) {
     const created = await request("/api/posts", { method: "POST", token: author.token, body: {
       content: `Studio ${label}`, media: { type: "video", url: clip.url, duration: 2, width: 1080, height: 1920, music: null, edit }
@@ -677,12 +681,15 @@ mongoTest("V03 estudio: persiste una sola toma con velocidad y un archivo export
 
 mongoTest("V03 estudio: una imagen sin duración elegida se rechaza sin crear publicación", async () => {
   const author = await registerUser("image");
+  const rejectTag = crypto.randomBytes(6).toString("hex");
+  const sourceVideoUrl = `/uploads/media/studio-source-${rejectTag}.webm`;
+  const sourceImageUrl = `/uploads/media/studio-image-${rejectTag}.png`;
   const Post = mongoose.model("Post");
   const before = await Post.countDocuments({ author: author.id });
   const result = await request("/api/posts", { method: "POST", token: author.token, body: { content: "Duración pendiente", media: {
-    type: "video", url: "/uploads/media/studio-source.webm", edit: { clips: [
-      { tipo: "video", url: "/uploads/media/studio-source.webm", duracion: 4, inicio: 0, fin: 4 },
-      { tipo: "image", url: "/uploads/media/studio-image.png", duracion: 0 }
+    type: "video", url: sourceVideoUrl, edit: { clips: [
+      { tipo: "video", url: sourceVideoUrl, duracion: 4, inicio: 0, fin: 4 },
+      { tipo: "image", url: sourceImageUrl, duracion: 0 }
     ] }
   } } });
   assert.strictEqual(result.status, 400, JSON.stringify(result.data));

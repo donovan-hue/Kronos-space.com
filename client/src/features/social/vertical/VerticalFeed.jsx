@@ -31,6 +31,7 @@ export default function VerticalFeed() {
   const { posts, updatePost, hasMore, loading, loadingMore, error, refresh, loadMore } = useVerticalFeed({ limit: 10 });
   const [muted, setMuted] = useState(loadVideoMuted);
   const [busy, setBusy] = useState({ like: "", save: "" });
+  const [actionError, setActionError] = useState("");
   const [qualityMap, setQualityMap] = useState(new Map());
   const [ccMap, setCcMap] = useState(new Map());
   const [activeMenuPostId, setActiveMenuPostId] = useState(null);
@@ -135,7 +136,11 @@ export default function VerticalFeed() {
   }
 
   function handleStageTap(post, event) {
-    if (event.target.closest(".k-vertical-quality-menu") || event.target.closest("button")) {
+    if (
+      event.target.closest(".k-vertical-quality-menu") ||
+      event.target.closest("button") ||
+      event.target.closest("a")
+    ) {
       return;
     }
     const now = Date.now();
@@ -179,23 +184,30 @@ export default function VerticalFeed() {
     setActiveMenuPostId(null);
 
     if (videoNode) {
-      setTimeout(() => {
-        videoNode.currentTime = currentTime;
-        if (isPlaying) videoNode.play().catch(() => {});
-      }, 50);
+      const restorePosition = () => {
+        try {
+          videoNode.currentTime = currentTime;
+        } catch {
+          /* algunos navegadores rechazan seek antes de decodificar metadata */
+        }
+        if (isPlaying) Promise.resolve(videoNode.play()).catch(() => {});
+      };
+      videoNode.addEventListener("loadedmetadata", restorePosition, { once: true });
     }
   }
 
   async function react(post) {
     if (busy.like === post._id) return;
     setBusy((state) => ({ ...state, like: post._id }));
+    setActionError("");
     const snapshot = post;
     updatePost(post._id, (current) => optimisticReaction(current, "like"));
     try {
       const response = await likePost(post._id);
       updatePost(post._id, (current) => reactionFromResponse(current, response));
-    } catch {
+    } catch (requestError) {
       updatePost(post._id, () => snapshot);
+      setActionError(requestError?.response?.data?.error || "No se pudo actualizar tu reacción.");
     } finally {
       setBusy((state) => ({ ...state, like: "" }));
     }
@@ -247,6 +259,8 @@ export default function VerticalFeed() {
           </button>
         </div>
       </header>
+
+      {actionError && <p className="k-state k-state-error" role="alert">{actionError}</p>}
 
       {loading ? (
         <div className="k-vertical-list" aria-busy="true" aria-label="Cargando videos">

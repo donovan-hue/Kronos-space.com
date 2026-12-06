@@ -72,6 +72,7 @@ export default function VideoJobs() {
   async function refreshJob(job) {
     if (
       !job?._id ||
+      !job.providerJobId ||
       !["queued", "processing"].includes(job.status)
     ) {
       return job;
@@ -92,7 +93,7 @@ export default function VideoJobs() {
 
   async function refreshProcessingJobs() {
     const processingJobs = jobs.filter((job) =>
-      ["queued", "processing"].includes(job.status)
+      job.providerJobId && ["queued", "processing"].includes(job.status)
     );
 
     if (processingJobs.length === 0) {

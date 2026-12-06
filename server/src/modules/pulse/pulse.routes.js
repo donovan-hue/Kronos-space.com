@@ -145,11 +145,13 @@ router.post("/signal", auth, requireUser, async (req, res) => {
       );
     }
 
-    await SeenPost.updateOne(
-      { user: req.user.id, post: postId },
-      { $setOnInsert: { user: req.user.id, post: postId, seenAt: new Date() } },
-      { upsert: true }
-    );
+    if (direction === "less") {
+      await SeenPost.updateOne(
+        { user: req.user.id, post: postId },
+        { $setOnInsert: { user: req.user.id, post: postId, seenAt: new Date() } },
+        { upsert: true }
+      );
+    }
 
     return res.json({ signaled: true, tags, direction });
   } catch (error) {

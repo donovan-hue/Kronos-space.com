@@ -80,7 +80,6 @@ describe("Identidad única (negro profundo + cromo líquido)", () => {
       ".b-rim",
       ".b-face",
       ".chrome",
-      ".silver",
       ".k-app-topbar",
       ".k-navigation-item",
       ".k-live-clock",

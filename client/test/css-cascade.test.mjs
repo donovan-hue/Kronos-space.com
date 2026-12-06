@@ -57,7 +57,7 @@ test('los únicos important restantes son guardas de accesibilidad, no presentac
       assert.match(contexts.join(' '), /reduced|forced-colors|prefers-contrast|sr-only/, `${file}: ${decl.toString()}`);
     });
   }
-  assert.equal(count, 24, 'Toda excepción nueva requiere justificación, no subir este presupuesto automáticamente');
+  assert.equal(count, 22, 'Toda excepción nueva requiere justificación, no subir este presupuesto automáticamente');
 });
 
 test('los filtros usan la declaración estándar después del prefijo para compilar igual en Chromium y WebKit', () => {

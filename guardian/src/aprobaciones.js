@@ -31,7 +31,8 @@ const ETIQUETA_APROBACION = "riesgo-crítico-revisado";
  * Devuelve `[]` cuando no hay contexto de PR o el payload no se puede leer:
  * la ausencia de etiqueta significa «no hay aprobación», nunca «da igual».
  */
-function etiquetasDelEvento(eventPath = process.env.GITHUB_EVENT_PATH) {
+function etiquetasDelEvento(...args) {
+  const eventPath = args.length === 0 ? process.env.GITHUB_EVENT_PATH : args[0];
   if (!eventPath) return [];
 
   let evento;

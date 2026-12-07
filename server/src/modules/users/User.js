@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const { PLAN_IDS, PLAN_STATUSES, DEFAULT_PLAN } = require("../../config/aiPlans");
 
 const userSchema = new mongoose.Schema(
   {
@@ -112,6 +113,48 @@ const userSchema = new mongoose.Schema(
       default: "user",
       enum: ["user", "admin"],
       index: true
+    },
+
+    // Suscripción de IA (Paso 3): el plan decide la cuota mensual por
+    // capacidad (`config/aiPlans.js` + `cuotaIA`). Solo el webhook de pago
+    // o un admin pueden cambiarlo; el cliente nunca. Las cuentas creadas
+    // antes de este campo nacen en `free` por el default, sin migración:
+    // `normalizePlan(undefined)` también resuelve a `free`.
+    plan: {
+      type: String,
+      default: DEFAULT_PLAN,
+      enum: PLAN_IDS,
+      index: true
+    },
+
+    planStatus: {
+      type: String,
+      default: "active",
+      enum: PLAN_STATUSES
+    },
+
+    planExpiresAt: {
+      type: Date,
+      default: null
+    },
+
+    // IDs del proveedor de pago (Paso 11). `select: false` como `googleId`:
+    // la cuota solo necesita `plan`, estos identificadores no salen en
+    // consultas normales ni en respuestas.
+    billingCustomerId: {
+      type: String,
+      trim: true,
+      maxlength: 128,
+      default: null,
+      select: false
+    },
+
+    billingSubscriptionId: {
+      type: String,
+      trim: true,
+      maxlength: 128,
+      default: null,
+      select: false
     },
 
     profilePrivacy: {

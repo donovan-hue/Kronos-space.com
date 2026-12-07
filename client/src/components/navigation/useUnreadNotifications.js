@@ -35,9 +35,6 @@ export default function useUnreadNotifications() {
   });
 
   useEffect(() => {
-    const socket = getSocket();
-    if (!socket) return undefined;
-
     const bump = (item) => {
       if (!item?._id || item.read) return;
       queryClient.setQueryData(queryKeys.notificationsUnread, (current) =>
@@ -45,8 +42,21 @@ export default function useUnreadNotifications() {
       );
     };
 
-    socket.on("notification:new", bump);
-    return () => socket.off("notification:new", bump);
+    let bound = null;
+    const attach = (socket) => {
+      if (bound === socket) return;
+      if (bound) bound.off("notification:new", bump);
+      bound = socket || null;
+      if (bound) bound.on("notification:new", bump);
+    };
+
+    const sync = () => attach(getSocket());
+    sync();
+    window.addEventListener("kronos:socket-changed", sync);
+    return () => {
+      window.removeEventListener("kronos:socket-changed", sync);
+      if (bound) bound.off("notification:new", bump);
+    };
   }, [queryClient]);
 
   const count = Number(query.data) || 0;

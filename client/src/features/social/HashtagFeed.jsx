@@ -64,9 +64,13 @@ export default function HashtagFeed() {
           {posts.map((post) => (
             <article key={post._id} className="k-surface k-tag-post">
               <header className="k-tag-post-head">
-                <Link to={`/profile/${encodeURIComponent(post.author?.username || post.author?._id || "")}`}>
-                  {post.author?.displayName || post.author?.username || "Usuario"}
-                </Link>
+                {post.author?.username || post.author?._id ? (
+                  <Link to={`/profile/${encodeURIComponent(post.author.username || post.author._id)}`}>
+                    {post.author.displayName || post.author.username || "Usuario"}
+                  </Link>
+                ) : (
+                  <span>Usuario</span>
+                )}
                 <small className="k-muted">
                   {post.createdAt ? new Date(post.createdAt).toLocaleDateString("es-MX", { dateStyle: "medium" }) : ""}
                 </small>

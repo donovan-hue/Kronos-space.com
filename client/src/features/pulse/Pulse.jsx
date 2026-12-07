@@ -73,13 +73,32 @@ export default function Pulse() {
     }
   }
 
+  const canSignal = !(Array.isArray(current?.hashtags) && current.hashtags.length === 0);
+
   async function signal(direction) {
-    if (!current || busy) return;
+    if (!current || busy || !canSignal) return;
     setBusy(true);
     setError("");
     try {
-      await signalPost(current._id, direction);
-      await advance(false);
+      const result = await signalPost(current._id, direction);
+      const tags = Array.isArray(result?.tags) ? result.tags.filter(Boolean) : [];
+      if (tags.length > 0) {
+        const tagSet = new Set(tags);
+        setSession((prev) => {
+          const nextMore = direction === "more"
+            ? [...new Set([...prev.moreTags, ...tags])]
+            : prev.moreTags.filter((tag) => !tagSet.has(tag));
+          const nextLess = direction === "less"
+            ? [...new Set([...prev.lessTags, ...tags])]
+            : prev.lessTags.filter((tag) => !tagSet.has(tag));
+          return { ...prev, moreTags: nextMore, lessTags: nextLess };
+        });
+      }
+      if (index + 1 < session.posts.length) {
+        setIndex(index + 1);
+      } else {
+        setFinished(true);
+      }
     } catch (requestError) {
       setError(requestError?.response?.data?.error || "No se pudo guardar la preferencia.");
     } finally {
@@ -156,10 +175,22 @@ export default function Pulse() {
           )}
 
           <footer className="k-pulse-actions">
-            <button type="button" className="k-button k-button-ghost" onClick={() => signal("less")} disabled={busy} title="Menos contenido así en tus sesiones">
+            <button
+              type="button"
+              className="k-button k-button-ghost"
+              onClick={() => signal("less")}
+              disabled={busy || !canSignal}
+              title={canSignal ? "Menos contenido así en tus sesiones" : "Esta publicación no tiene hashtags para calificar"}
+            >
               <Minus size={15} aria-hidden="true" /> Menos como esto
             </button>
-            <button type="button" className="k-button k-button-ghost" onClick={() => signal("more")} disabled={busy} title="Prioriza este tema en tus sesiones">
+            <button
+              type="button"
+              className="k-button k-button-ghost"
+              onClick={() => signal("more")}
+              disabled={busy || !canSignal}
+              title={canSignal ? "Prioriza este tema en tus sesiones" : "Esta publicación no tiene hashtags para calificar"}
+            >
               <Plus size={15} aria-hidden="true" /> Más como esto
             </button>
             <button type="button" className="k-button k-button-primary" onClick={() => advance(true)} disabled={busy}>

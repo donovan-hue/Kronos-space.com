@@ -24,16 +24,26 @@ const TIMEOUT_MS = 60000;
 // El proveedor entrega MP3; el tope es el mismo que el de la subida de audio.
 const MAX_BYTES = 15 * 1024 * 1024;
 
-function comoBuffer(respuesta) {
-  if (respuesta && typeof respuesta.arrayBuffer === "function") {
-    return respuesta.arrayBuffer().then((datos) => Buffer.from(datos));
-  }
+function comoBuffer(respuesta, maxBytes = MAX_BYTES) {
   if (respuesta && typeof respuesta[Symbol.asyncIterator] === "function") {
     return (async () => {
       const trozos = [];
-      for await (const trozo of respuesta) trozos.push(Buffer.from(trozo));
-      return Buffer.concat(trozos);
+      let total = 0;
+      for await (const trozo of respuesta) {
+        const chunk = Buffer.from(trozo);
+        total += chunk.length;
+        if (total > maxBytes) throw new Error("VOICE_RESULT_TOO_LARGE");
+        trozos.push(chunk);
+      }
+      return Buffer.concat(trozos, total);
     })();
+  }
+  if (respuesta && typeof respuesta.arrayBuffer === "function") {
+    return respuesta.arrayBuffer().then((datos) => {
+      const buf = Buffer.from(datos);
+      if (buf.length > maxBytes) throw new Error("VOICE_RESULT_TOO_LARGE");
+      return buf;
+    });
   }
   return Promise.reject(new Error("VOICE_RESULT_INVALID"));
 }
@@ -72,8 +82,9 @@ async function generarLocucion({ texto, modelo, voz, apiKey, ownerId = null, env
 
   let buffer;
   try {
-    buffer = await comoBuffer(respuesta);
-  } catch {
+    buffer = await comoBuffer(respuesta, MAX_BYTES);
+  } catch (error) {
+    if (error?.message === "VOICE_RESULT_TOO_LARGE") throw error;
     throw new Error("VOICE_RESULT_INVALID");
   }
 

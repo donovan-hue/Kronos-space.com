@@ -13,7 +13,8 @@ const { requireUser } = require("../../../middleware/permissions");
 const { aiLimiterFor } = require("../../../middleware/aiLimiter");
 const cuotaIA = require("../../../middleware/cuotaIA");
 const { handleChatUpload } = require("../../../middleware/upload");
-const { saveBuffer, respondUploadError, SUBDIRS } = require("../../../config/storage");
+const { saveBuffer, respondUploadError, SUBDIRS, SAFE_NAME } = require("../../../config/storage");
+const { findUnauthorizedUpload } = require("../../../middleware/mediaAcl");
 const User = require("../../users/User");
 const {
   getAIErrorResponse
@@ -30,6 +31,12 @@ const HISTORY_ROLES = new Set(["user", "assistant"]);
  * el cliente quiera. Lo que no cumple se descarta con su motivo en vez de
  * romper el envío entero; el mensaje de texto sigue valiendo.
  */
+function esUrlAdjuntoChatValida(url) {
+  if (typeof url !== "string" || !url.startsWith("/uploads/chat/")) return false;
+  const rel = url.slice("/uploads/".length);
+  return rel.startsWith("chat/") && SAFE_NAME.test(rel);
+}
+
 function normalizarAdjuntos(raw) {
   if (raw === undefined) return { adjuntos: [], descartados: [] };
   if (!Array.isArray(raw)) {
@@ -50,7 +57,7 @@ function normalizarAdjuntos(raw) {
     const nombre = String(item?.nombre || "").trim().slice(0, 200);
     const mimeType = String(item?.mimeType || "").trim().slice(0, 100);
 
-    if (!url.startsWith("/uploads/chat/")) {
+    if (!esUrlAdjuntoChatValida(url)) {
       descartados.push({ nombre, motivo: "El adjunto no está en el almacén del chat." });
       continue;
     }
@@ -76,21 +83,22 @@ function normalizarAdjuntos(raw) {
  * texto sí se incluye, recortado, porque es información real.
  */
 const MAX_TEXTO_ADJUNTO = 4000;
-// Raíz de los adjuntos, tomada del almacenamiento (no una ruta inventada aquí):
-// si mañana cambia la carpeta, cambia en un solo sitio.
-const UPLOADS_ROOT = path.resolve(SUBDIRS.chat, "..");
+// Raíz de los adjuntos del chat, tomada del almacenamiento (nunca otra subcarpeta).
+const CHAT_ROOT = path.resolve(SUBDIRS.chat);
 
 async function contextoDeAdjuntos(adjuntos) {
   const partes = [];
   for (const adjunto of adjuntos) {
+    if (!esUrlAdjuntoChatValida(adjunto?.url)) continue;
     if (adjunto.kind === "image") {
       partes.push(`[Adjunto de imagen: ${adjunto.nombre || "sin nombre"} (${adjunto.mimeType})]`);
       continue;
     }
     try {
-      const ruta = path.join(UPLOADS_ROOT, adjunto.url.replace(/^\/uploads\//, ""));
-      // Nunca fuera de uploads, aunque la URL llegue manipulada.
-      if (!ruta.startsWith(UPLOADS_ROOT)) continue;
+      const nombreArchivo = path.basename(adjunto.url);
+      const ruta = path.resolve(CHAT_ROOT, nombreArchivo);
+      // Nunca fuera de uploads/chat, aunque la URL llegue manipulada.
+      if (!ruta.startsWith(`${CHAT_ROOT}${path.sep}`)) continue;
       const contenido = await fs.promises.readFile(ruta, "utf8");
       partes.push(
         `[Archivo adjunto: ${adjunto.nombre || "sin nombre"}]\n${contenido.slice(0, MAX_TEXTO_ADJUNTO)}`
@@ -227,6 +235,21 @@ router.post("/chat", auth, requireUser, aiLimiterFor("chat"), cuotaIA("chat"), a
   const adjuntos = normalizarAdjuntos(req.body?.adjuntos);
   if (adjuntos.error) {
     return res.status(400).json({ success: false, error: adjuntos.error, code: adjuntos.code });
+  }
+
+  if (adjuntos.adjuntos.length) {
+    const unauthorized = await findUnauthorizedUpload(
+      adjuntos.adjuntos.map((item) => item.url),
+      req.user.id,
+      { allowCatalog: false, requireKnownOwner: true }
+    );
+    if (unauthorized) {
+      return res.status(403).json({
+        success: false,
+        error: "No tienes permiso para usar uno de los adjuntos indicados",
+        code: "ATTACHMENT_FORBIDDEN"
+      });
+    }
   }
 
   try {
@@ -764,4 +787,6 @@ router.get("/usage", auth, requireUser, async (req, res) => {
 
 module.exports = router;
 module.exports.validateChatPayload = validateChatPayload;
+module.exports.normalizarAdjuntos = normalizarAdjuntos;
+module.exports.esUrlAdjuntoChatValida = esUrlAdjuntoChatValida;
 module.exports.titleFrom = titleFrom;

@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Comments from "./Comments";
 import RichText from "../../components/ui/RichText";
-import { deletePost, getPost, likePost, reactToPost, repostPost, toggleSave, updatePost, updateVideoSubtitles, updateVideoTrim } from "../../services/postsService";
+import { closePoll, deletePost, getPost, likePost, reactToPost, repostPost, rsvpEvent, toggleSave, updatePost, updateVideoSubtitles, updateVideoTrim, votePoll } from "../../services/postsService";
 import { getCircles } from "../../services/circlesService";
 import VideoTrimEditor from "../../components/media/VideoTrimEditor";
 import { optimisticReaction, reactionFromResponse } from "./reactions";
@@ -14,6 +14,7 @@ import { blockUser, hidePost, muteUser } from "../../services/moderationService"
 import ReportDialog from "../moderation/ReportDialog";
 import PostActions from "./components/PostActions";
 import PostMedia from "./components/PostMedia";
+import { EventBlock, PollBlock } from "./components/PostCard";
 import { publicAppUrl } from "../../services/publicUrl";
 import { useConfirm } from "../../components/feedback/ConfirmProvider";
 import { useToast } from "../../components/feedback/ToastProvider";
@@ -427,6 +428,38 @@ export default function PostDetail() {
               </div>
             )}
             <PostMedia media={post.media} mediaItems={post.mediaItems} content={post.content} />
+            {post.poll && (
+              <PollBlock
+                poll={post.poll}
+                canClose={isOwn}
+                onVote={async (optionId) => {
+                  const updated = await votePoll(post._id, optionId);
+                  if (updated) {
+                    setPost(updated);
+                    updatePostEverywhere(queryClient, updated);
+                  }
+                }}
+                onClosePoll={async () => {
+                  const updated = await closePoll(post._id);
+                  if (updated) {
+                    setPost(updated);
+                    updatePostEverywhere(queryClient, updated);
+                  }
+                }}
+              />
+            )}
+            {post.event && (
+              <EventBlock
+                event={post.event}
+                onRespond={async (status) => {
+                  const updated = await rsvpEvent(post._id, status);
+                  if (updated) {
+                    setPost(updated);
+                    updatePostEverywhere(queryClient, updated);
+                  }
+                }}
+              />
+            )}
             {post.hashtags?.length > 0 && (
               <div className="k-hashtag-list k-post-hashtags" aria-label="Temas de la publicación">
                 {post.hashtags.map((tag) => (

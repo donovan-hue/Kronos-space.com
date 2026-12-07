@@ -53,12 +53,24 @@ function Recorte({ recorte }) {
       }
     };
 
+    // Si el usuario vuelve a pulsar Play cuando el video quedó parado en `fin`,
+    // reiniciamos desde `inicio` para que pueda repetir el tramo recortado.
+    const alReproducir = () => {
+      if (video.currentTime >= recorte.fin - 0.01 || video.currentTime < recorte.inicio - 0.05) {
+        video.currentTime = recorte.inicio;
+      }
+    };
+
+    if (video.readyState >= 1) alCargar();
+
     video.addEventListener("loadedmetadata", alCargar);
+    video.addEventListener("play", alReproducir);
     video.addEventListener("timeupdate", aplicar);
     video.addEventListener("seeking", aplicar);
 
     return () => {
       video.removeEventListener("loadedmetadata", alCargar);
+      video.removeEventListener("play", alReproducir);
       video.removeEventListener("timeupdate", aplicar);
       video.removeEventListener("seeking", aplicar);
     };

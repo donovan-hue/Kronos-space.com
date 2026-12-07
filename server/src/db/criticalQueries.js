@@ -169,7 +169,7 @@ function criticalQueries() {
       id: "capsulas.pendientes",
       collection: "capsules",
       description: "Apertura programada de cápsulas (temporizador del servidor).",
-      filter: { state: "sealed" },
+      filter: { state: "scheduled" },
       sort: { opensAt: 1 },
       equality: ["state"],
       severity: "critical"

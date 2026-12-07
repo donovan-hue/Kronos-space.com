@@ -31,6 +31,7 @@ const { Report } = require("../moderation/Report");
 const SupportTransaction = require("../support/SupportTransaction");
 const MusicTrack = require("../music/MusicTrack");
 const Voice = require("../voices/Voice");
+const LiveRoom = require("../live/LiveRoom");
 const { RefreshToken, revokeUserRefreshTokens } = require("../auth/session.service");
 const { evaluatePasswordChange } = require("./passwordPolicy");
 
@@ -467,22 +468,40 @@ router.delete("/me", auth, requireUser, async (req, res) => {
 
     const userId = new mongoose.Types.ObjectId(req.user.id);
 
-    // Si GridFS falla no se borra la cuenta ni se informa de una eliminación
-    // completa: el usuario podría quedar sin forma de solicitar el reintento.
+    // Si GridFS/almacenamiento no está conectado, no se borra la cuenta ni se
+    // inicia una limpieza parcial.
     if (mongoose.connection.readyState !== 1 || !mongoose.connection.db) {
       throw new Error("ACCOUNT_DELETE_STORAGE_UNAVAILABLE");
     }
-    const bucket = new mongoose.mongo.GridFSBucket(mongoose.connection.db, { bucketName: "kronosUploads" });
-    const files = await mongoose.connection.db.collection("kronosUploads.files")
-      .find({ "metadata.ownerId": String(userId) })
-      .toArray();
-    for (const file of files) {
-      await bucket.delete(file._id);
-    }
 
-    // Elimina datos en todas las colecciones relacionadas.
+    // Elimina datos en todas las colecciones relacionadas ANTES de purgar
+    // archivos de GridFS, para que un 503 recuperable no destruya binarios.
     const deletions = await Promise.allSettled([
       Post.deleteMany({ author: userId }),
+      // Interacciones del usuario dentro de publicaciones ajenas (prometidas en DeleteAccount).
+      (async () => {
+        await Post.updateMany(
+          { $or: [{ likes: userId }, { savedBy: userId }, { "reactions.user": userId }, { "comments.user": userId }] },
+          { $pull: { likes: userId, savedBy: userId, reactions: { user: userId }, comments: { user: userId } } }
+        );
+        await Post.updateMany(
+          { "comments.likes": userId },
+          { $pull: { "comments.$[].likes": userId } }
+        );
+        await Post.updateMany(
+          { poll: { $ne: null }, "poll.votes.user": userId },
+          { $pull: { "poll.votes": { user: userId } } }
+        );
+        await Post.updateMany(
+          { event: { $ne: null }, "event.rsvps.user": userId },
+          { $pull: { "event.rsvps": { user: userId } } }
+        );
+      })(),
+      LiveRoom.deleteMany({ host: userId }),
+      LiveRoom.updateMany(
+        { $or: [{ "participants.user": userId }, { "chat.user": userId }, { "bans.user": userId }] },
+        { $pull: { participants: { user: userId }, chat: { user: userId }, bans: { user: userId } } }
+      ),
       Story.deleteMany({ author: userId }),
       Message.deleteMany({ $or: [{ sender: userId }, { receiver: userId }] }),
       Draft.deleteMany({ author: userId }),
@@ -559,7 +578,29 @@ router.delete("/me", auth, requireUser, async (req, res) => {
       return res.status(503).json({ error: "No se pudo completar la eliminación. Inténtalo nuevamente." });
     }
 
+    try {
+      const bucket = new mongoose.mongo.GridFSBucket(mongoose.connection.db, { bucketName: "kronosUploads" });
+      const files = await mongoose.connection.db.collection("kronosUploads.files")
+        .find({ "metadata.ownerId": String(userId) })
+        .toArray();
+      for (const file of files) {
+        await bucket.delete(file._id);
+      }
+    } catch (gridError) {
+      console.error("ACCOUNT_DELETE_GRIDFS_FAILURE:", gridError?.message || gridError);
+      return res.status(503).json({ error: "No se pudo completar la eliminación. Inténtalo nuevamente." });
+    }
+
     await User.findByIdAndDelete(userId);
+
+    const io = req.app?.get?.("io");
+    if (io?.sockets?.sockets) {
+      for (const socket of io.sockets.sockets.values()) {
+        if (String(socket?.userId || "") === String(userId)) {
+          socket.disconnect(true);
+        }
+      }
+    }
 
     clearMediaAuthCookie(res);
 

@@ -69,6 +69,7 @@ export default function MediaLibrary() {
 
   const items = libraryQuery.data?.items || [];
   const loading = libraryQuery.isPending;
+  const refreshing = libraryQuery.isFetching && !loading;
   const error =
     actionError ||
     (libraryQuery.error
@@ -102,6 +103,7 @@ export default function MediaLibrary() {
             }
           : cache
       );
+      queryClient.invalidateQueries({ queryKey: queryKeys.kairosHistory });
     } catch (requestError) {
       setActionError(requestError.response?.data?.error || "No se pudo eliminar el archivo multimedia.");
     } finally {
@@ -118,8 +120,8 @@ export default function MediaLibrary() {
           <h1>Biblioteca multimedia</h1>
           <p>Imágenes y videos generados.</p>
         </div>
-        <button className="k-button k-button-secondary" type="button" onClick={loadLibrary} disabled={loading}>
-          {loading ? "Cargando..." : "Actualizar"}
+        <button className="k-button k-button-secondary" type="button" onClick={loadLibrary} disabled={loading || refreshing}>
+          {loading || refreshing ? "Cargando..." : "Actualizar"}
         </button>
       </header>
 

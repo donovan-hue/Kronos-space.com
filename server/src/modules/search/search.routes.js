@@ -1,4 +1,5 @@
 const express = require("express");
+const mongoose = require("mongoose");
 
 const auth = require("../../middleware/auth");
 const { requireUser } = require("../../middleware/permissions");
@@ -76,25 +77,48 @@ router.get("/", auth, requireUser, async (req, res) => {
       ? await withAudienceFilter(await feedConstraints(req.user.id), req.user.id, await loadViewerScope(req.user.id))
       : null;
 
+    const excludedObjectIds = excluded
+      .filter((id) => mongoose.isValidObjectId(id))
+      .map((id) => new mongoose.Types.ObjectId(String(id)));
+    const userMatch = wantsUsers
+      ? {
+          _id: {
+            $ne: mongoose.isValidObjectId(req.user.id)
+              ? new mongoose.Types.ObjectId(String(req.user.id))
+              : req.user.id,
+            $nin: excludedObjectIds
+          },
+          "profilePrivacy.discoverable": { $ne: false },
+          $or: [{ username: regex }, { displayName: regex }]
+        }
+      : null;
+
     const [users, userTotal, posts, postTotal] = await Promise.all([
       wantsUsers
-        ? User.find({
-            _id: { $ne: req.user.id, $nin: excluded },
-            "profilePrivacy.discoverable": { $ne: false },
-            $or: [{ username: regex }, { displayName: regex }]
-          })
-            .select("_id username displayName avatar cover bio profilePrivacy followers following createdAt")
-            .sort({ followers: -1, username: 1 })
-            .skip(skip)
-            .limit(limit)
-            .lean()
+        ? User.aggregate([
+            { $match: userMatch },
+            { $addFields: { followersCount: { $size: { $ifNull: ["$followers", []] } } } },
+            { $sort: { followersCount: -1, username: 1, _id: 1 } },
+            { $skip: skip },
+            { $limit: limit },
+            {
+              $project: {
+                _id: 1,
+                username: 1,
+                displayName: 1,
+                avatar: 1,
+                cover: 1,
+                bio: 1,
+                profilePrivacy: 1,
+                followers: 1,
+                following: 1,
+                createdAt: 1
+              }
+            }
+          ])
         : Promise.resolve([]),
       wantsUsers
-        ? User.countDocuments({
-            _id: { $ne: req.user.id, $nin: excluded },
-            "profilePrivacy.discoverable": { $ne: false },
-            $or: [{ username: regex }, { displayName: regex }]
-          })
+        ? User.countDocuments(userMatch)
         : Promise.resolve(0),
       wantsPosts
         ? Post.find({ ...postFilter, $or: [{ content: regex }, { hashtags: regex }] })

@@ -173,16 +173,24 @@ function waitForEvent(socket, event, predicate = () => true, timeout = 6000) {
   });
 }
 
-/** Recoge todos los eventos `event` durante `ms` milisegundos. */
-function collectEvents(socket, event, ms) {
+/**
+ * Graba todos los eventos `event` hasta que el llamador detenga la captura.
+ * Evita cerrar el listener por un temporizador fijo antes de que termine una
+ * petición REST contra Atlas con latencia alta.
+ */
+function recordEvents(socket, event) {
   const received = [];
   const handler = (payload) => received.push(payload);
   socket.on(event, handler);
 
-  return sleep(ms).then(() => {
-    socket.off(event, handler);
-    return received;
-  });
+  return {
+    received,
+    async stop(settleMs = 0) {
+      if (settleMs > 0) await sleep(settleMs);
+      socket.off(event, handler);
+      return received;
+    }
+  };
 }
 
 async function sendMessage(from, to, text, extra = {}) {
@@ -333,14 +341,14 @@ mongoTest("V05-06 typing:start: solo llega al peer indicado, nunca a un tercero"
   const socketC = await connectSocket(c.token);
 
   const typingAtB = waitForEvent(socketB, "typing:start", (p) => String(p.from) === String(a.id));
-  const typingAtC = collectEvents(socketC, "typing:start", 800);
+  const typingAtC = recordEvents(socketC, "typing:start");
 
   socketA.emit("typing:start", { peerId: b.id });
 
   const payload = await typingAtB;
   assert.strictEqual(String(payload.from), String(a.id));
 
-  const leaked = await typingAtC;
+  const leaked = await typingAtC.stop(400);
   assert.strictEqual(leaked.length, 0, "C no recibe el typing de A dirigido a B");
 
   socketA.close();
@@ -490,13 +498,16 @@ mongoTest("V05-13 aislamiento: un mensaje A→C no llega a B ni aparece en la co
   const socketB = await connectSocket(b.token);
   const socketC = await connectSocket(c.token);
 
-  const leakToB = collectEvents(socketB, "message:new", 800);
-  const receivedByC = waitForEvent(socketC, "message:new", (m) => m.text === "solo para C");
+  const leakToB = recordEvents(socketB, "message:new");
+  const receivedByC = recordEvents(socketC, "message:new");
 
   const sent = await sendMessage(a, c, "solo para C");
-  await receivedByC;
+  if (!receivedByC.received.some((m) => m.text === "solo para C")) {
+    await waitForEvent(socketC, "message:new", (m) => m.text === "solo para C");
+  }
+  await receivedByC.stop();
 
-  const leaked = await leakToB;
+  const leaked = await leakToB.stop(400);
   assert.strictEqual(
     leaked.some((m) => m.text === "solo para C"),
     false,
@@ -524,7 +535,7 @@ mongoTest("V05-14 sin duplicados: un reenvío con el mismo clientMessageId emite
   const b = await loginUser(await registerUser("dupB"));
 
   const socketB = await connectSocket(b.token);
-  const events = collectEvents(socketB, "message:new", 1200);
+  const events = recordEvents(socketB, "message:new");
 
   const first = await sendMessage(a, b, "sin duplicar V05", { clientMessageId: "v05-dup-001" });
   const retry = await sendMessage(a, b, "sin duplicar V05", { clientMessageId: "v05-dup-001" });
@@ -533,7 +544,10 @@ mongoTest("V05-14 sin duplicados: un reenvío con el mismo clientMessageId emite
   assert.strictEqual(retry.deduplicated, true, "el reintento se deduplica");
   assert.strictEqual(String(retry.message._id), String(first.message._id));
 
-  const emitted = (await events).filter((m) => m.text === "sin duplicar V05");
+  if (!events.received.some((m) => m.text === "sin duplicar V05")) {
+    await waitForEvent(socketB, "message:new", (m) => m.text === "sin duplicar V05");
+  }
+  const emitted = (await events.stop(600)).filter((m) => m.text === "sin duplicar V05");
   assert.strictEqual(emitted.length, 1, "B recibe exactamente un message:new");
 
   const persisted = await Message.countDocuments({ sender: a.id, receiver: b.id, text: "sin duplicar V05" });

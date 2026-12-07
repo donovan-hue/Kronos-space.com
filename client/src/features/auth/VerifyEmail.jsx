@@ -32,7 +32,11 @@ export default function VerifyEmail() {
         // verificación del token en bucle. El efecto es de una sola vez.
         const usuario = getUser();
         if (usuario) {
-          updateUser({ ...usuario, emailVerified: true });
+          try {
+            updateUser({ ...usuario, emailVerified: true });
+          } catch {
+            /* almacenamiento local no disponible; la verificación ya se aplicó en el servidor */
+          }
         }
       })
       .catch((requestError) => {

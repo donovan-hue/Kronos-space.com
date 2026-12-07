@@ -144,18 +144,19 @@ mongoTest("DELETE /api/users/me elimina todos los datos del usuario", async () =
   const otherId = new mongoose.Types.ObjectId(other.id);
 
   // 2. Crear datos en cada colección
+  const mediaRun = crypto.randomBytes(6).toString("hex");
   // Post
   const post = await Post.create({
     author: targetId,
     content: "Post de la víctima",
-    media: { url: "/uploads/media/test-post.jpg", type: "image" },
+    media: { url: `/uploads/media/test-post-${mediaRun}.jpg`, type: "image" },
     audience: { type: "public" }
   });
 
   // Story
   await Story.create({
     author: targetId,
-    media: { url: "/uploads/media/test-story.jpg", type: "image" },
+    media: { url: `/uploads/media/test-story-${mediaRun}.jpg`, type: "image" },
     audience: { type: "public" },
     expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000)
   });
@@ -164,7 +165,7 @@ mongoTest("DELETE /api/users/me elimina todos los datos del usuario", async () =
   await Draft.create({
     author: targetId,
     content: "Borrador privado",
-    media: { url: "/uploads/media/test-draft.jpg", type: "image" }
+    media: { url: `/uploads/media/test-draft-${mediaRun}.jpg`, type: "image" }
   });
 
   // Script
@@ -200,7 +201,7 @@ mongoTest("DELETE /api/users/me elimina todos los datos del usuario", async () =
     user: targetId,
     prompt: "Imagen de prueba",
     status: "completed",
-    imageUrl: "/uploads/media/test-image.jpg"
+    imageUrl: `/uploads/media/test-image-${mediaRun}.jpg`
   });
 
   // VideoGeneration

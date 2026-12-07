@@ -195,8 +195,7 @@ export default function Messages() {
 
   // Socket: mensajes nuevos, presencia y typing del interlocutor (020).
   useEffect(() => {
-    const socket = getSocket();
-    if (!socket || !userId) return undefined;
+    if (!userId) return undefined;
 
     const online = () => setConnected(true);
     const offline = () => setConnected(false);
@@ -226,20 +225,41 @@ export default function Messages() {
       );
     };
 
-    socket.on("connect", online);
-    socket.on("disconnect", offline);
-    socket.on("message:new", receive);
-    socket.on("message:deleted", removed);
-    socket.on("presence:changed", presence);
-    socket.on("typing:start", typing);
+    let bound = null;
+    const detach = () => {
+      if (!bound) return;
+      bound.off("connect", online);
+      bound.off("disconnect", offline);
+      bound.off("message:new", receive);
+      bound.off("message:deleted", removed);
+      bound.off("presence:changed", presence);
+      bound.off("typing:start", typing);
+      bound = null;
+    };
+    const attach = (socket) => {
+      if (bound === socket) return;
+      detach();
+      if (!socket) {
+        setConnected(false);
+        return;
+      }
+      bound = socket;
+      setConnected(Boolean(socket.connected));
+      socket.on("connect", online);
+      socket.on("disconnect", offline);
+      socket.on("message:new", receive);
+      socket.on("message:deleted", removed);
+      socket.on("presence:changed", presence);
+      socket.on("typing:start", typing);
+    };
+
+    const sync = () => attach(getSocket());
+    sync();
+    window.addEventListener("kronos:socket-changed", sync);
 
     return () => {
-      socket.off("connect", online);
-      socket.off("disconnect", offline);
-      socket.off("message:new", receive);
-      socket.off("message:deleted", removed);
-      socket.off("presence:changed", presence);
-      socket.off("typing:start", typing);
+      window.removeEventListener("kronos:socket-changed", sync);
+      detach();
       clearTimeout(typingTimeoutRef.current);
     };
   }, [currentUserId, userId, appendMessage, markDeleted]);

@@ -25,18 +25,12 @@ function numero(valor, porDefecto = 0) {
  * Tramo a reproducir, o `null` si la publicación no está recortada.
  * Devuelve segundos ya acotados a valores no negativos.
  */
-export function recorteDeVideo(media) {
-  if (media?.type !== "video") return null;
-
-  const corte = media.edit?.corte || media.trim || null;
+function extraerCorte(corte) {
   if (!corte || typeof corte !== "object") return null;
-
-  // Dos formas conviven: la receta del estudio usa `inicio`/`fin` y las
-  // publicaciones anteriores guardaban `start`/`end`. Se aceptan las dos.
   const inicio = Math.max(0, numero(corte.inicio ?? corte.start));
   const fin = Math.max(0, numero(corte.fin ?? corte.end));
 
-  // Sin fin declarado no hay recorte: el video completo es lo correcto.
+  // Sin fin declarado no hay recorte (contrato sellado en videoTrim.test.mjs).
   if (fin <= 0) return null;
   if (fin <= inicio) return null;
 
@@ -45,6 +39,17 @@ export function recorteDeVideo(media) {
     fin,
     silenciado: Boolean(corte.silenciar ?? corte.muted)
   };
+}
+
+export function recorteDeVideo(media) {
+  if (media?.type !== "video") return null;
+
+  // Cuando hay secuencia de varios clips, VideoSequence controla el reloj.
+  if (Array.isArray(media.edit?.clips) && media.edit.clips.length > 1) return null;
+
+  // Un `media.edit.corte` vacío (default `{0,0}` del esquema) no debe opacar
+  // un `media.trim` activo guardado mediante PATCH /video-trim.
+  return extraerCorte(media.edit?.corte) || extraerCorte(media.trim);
 }
 
 /**
@@ -60,9 +65,8 @@ export function accionDeRecorte(recorte, tiempoActual, tolerancia = 0.05) {
 
   // `parar` sin margen hacia atrás: cortar antes del final recortaría contenido
   // que el usuario publicó («de 12 a 30» debe mostrar hasta 30, no hasta 29.75).
-  // `saltar` sí lleva tolerancia para que un `timeupdate` justo en el inicio no
-  // se lea como «el usuario se fue al principio».
-  if (t >= recorte.fin) return "parar";
-  if (t < recorte.inicio - tolerancia) return "saltar";
+  // `fin === 0` significa «hasta el final del archivo».
+  if (recorte.fin > 0 && t >= recorte.fin) return "parar";
+  if (recorte.inicio > 0 && t < recorte.inicio - tolerancia) return "saltar";
   return null;
 }

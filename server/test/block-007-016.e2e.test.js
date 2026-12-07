@@ -668,7 +668,7 @@ mongoTest("borradores: ciclo completo y aislamiento por autor", async () => {
   const created = await request("/api/drafts", {
     method: "POST",
     token: a.token,
-    body: { content: "Borrador real", media: { url: "/uploads/media/x.png", alt: "alt" } }
+    body: { content: "Borrador real", media: { url: `/uploads/media/x-${crypto.randomBytes(6).toString("hex")}.png`, alt: "alt" } }
   });
 
   assert.strictEqual(created.status, 201, JSON.stringify(created.data));

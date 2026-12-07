@@ -82,7 +82,8 @@ async function createStory(token, payload) {
   return response.data.story;
 }
 
-const MEDIA = { url: "/uploads/media/e2e-historia.jpg", type: "image", mimeType: "image/jpeg", size: 2048, alt: "Historia E2E" };
+const STORY_RUN = crypto.randomBytes(6).toString("hex");
+const MEDIA = { url: `/uploads/media/e2e-historia-${STORY_RUN}.jpg`, type: "image", mimeType: "image/jpeg", size: 2048, alt: "Historia E2E" };
 
 test.before(async () => {
   if (mongoConfigured) {
@@ -205,7 +206,7 @@ mongoTest("stories: las historias expiran de verdad y solo el autor las conserva
   const active = await createStory(author.token, { media: MEDIA, caption: "Viva" });
   const expired = await Story.create({
     author: author.id,
-    media: { url: "/uploads/media/e2e-vieja.jpg", type: "image" },
+    media: { url: `/uploads/media/e2e-vieja-${crypto.randomBytes(6).toString("hex")}.jpg`, type: "image" },
     caption: "Ya expirada",
     audience: { type: "public" },
     expiresAt: new Date(Date.now() - 60 * 60 * 1000)

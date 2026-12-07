@@ -26,6 +26,7 @@ export default function Onboarding() {
   const [selectedTopics, setSelectedTopics] = useState([]);
   const [users, setUsers] = useState([]);
   const [followedUsers, setFollowedUsers] = useState(new Set());
+  const [followBusyId, setFollowBusyId] = useState("");
   // Paso 2: la lista sale de una búsqueda que pide la persona, no de una
   // sugerencia inventada. `busquedaHecha` distingue «aún no buscaste» de
   // «buscaste y no apareciste nadie»: los dos estados vacíos son distintos y
@@ -59,7 +60,16 @@ export default function Onboarding() {
     setBusquedaHecha(true);
     try {
       const data = await searchUsers(termino);
-      setUsers(Array.isArray(data?.users) ? data.users.slice(0, 6) : []);
+      const found = Array.isArray(data?.users) ? data.users.slice(0, 6) : [];
+      setUsers(found);
+      setFollowedUsers((prev) => {
+        const next = new Set(prev);
+        for (const item of found) {
+          if (item?._id && item.isFollowing === true) next.add(item._id);
+          else if (item?._id && item.isFollowing === false) next.delete(item._id);
+        }
+        return next;
+      });
     } catch (error) {
       setUsers([]);
       setActionError(mensajeDe(error, "No se pudo buscar. Vuelve a intentarlo."));
@@ -75,17 +85,24 @@ export default function Onboarding() {
   }
 
   async function handleFollowUser(userId) {
+    if (!userId || followBusyId) return;
+    setFollowBusyId(userId);
     setActionError("");
     try {
-      await toggleFollow(userId);
+      const result = await toggleFollow(userId);
       setFollowedUsers((prev) => {
         const next = new Set(prev);
-        if (next.has(userId)) next.delete(userId);
-        else next.add(userId);
+        const nowFollowing = typeof result?.following === "boolean"
+          ? result.following
+          : !next.has(userId);
+        if (nowFollowing) next.add(userId);
+        else next.delete(userId);
         return next;
       });
     } catch (error) {
       setActionError(mensajeDe(error, "No pudimos seguir a esa persona. Inténtalo de nuevo."));
+    } finally {
+      setFollowBusyId("");
     }
   }
 
@@ -283,9 +300,10 @@ export default function Onboarding() {
                       <button
                         type="button"
                         className={`k-button ${isFollowed ? "k-button-secondary" : "k-button-primary"}`}
+                        disabled={followBusyId === u._id}
                         onClick={() => handleFollowUser(u._id)}
                       >
-                        {isFollowed ? "Siguiendo ✓" : "Seguir"}
+                        {followBusyId === u._id ? "..." : isFollowed ? "Siguiendo ✓" : "Seguir"}
                       </button>
                     </article>
                   );

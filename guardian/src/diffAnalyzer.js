@@ -43,7 +43,11 @@ async function getChangedFiles() {
       if (res.data.length === 0) break;
 
       for (const f of res.data) {
-        files.push({ filename: f.filename, status: f.status || "modified" });
+        files.push({
+          filename: f.filename,
+          status: f.status || "modified",
+          ...(typeof f.patch === "string" ? { patch: f.patch } : {})
+        });
       }
 
       if (res.data.length < perPage) break;

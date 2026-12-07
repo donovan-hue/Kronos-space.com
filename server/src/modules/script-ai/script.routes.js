@@ -1,4 +1,5 @@
 const express = require("express");
+const { validId } = require("../../utils/queryHelpers");
 const Script = require("./Script");
 const ScriptProject = require("./ScriptProject");
 const { recordUsage } = require("../ai-core/aiUsage.service");
@@ -273,6 +274,9 @@ router.get("/projects", auth, requireUser, async (req, res) => {
 });
 
 router.delete("/projects/:id", auth, requireUser, async (req, res) => {
+  if (!validId(req.params.id)) {
+    return res.status(400).json({ error: "ID de proyecto inválido" });
+  }
   try {
     const project = await ScriptProject.findOneAndDelete({
       _id: req.params.id,
@@ -291,6 +295,9 @@ router.delete("/projects/:id", auth, requireUser, async (req, res) => {
 });
 
 router.get("/projects/:id/export", auth, requireUser, async (req, res) => {
+  if (!validId(req.params.id)) {
+    return res.status(400).json({ error: "ID de proyecto inválido" });
+  }
   try {
     const format = req.query.format || "txt";
 
@@ -352,6 +359,9 @@ router.get("/projects/:id/export", auth, requireUser, async (req, res) => {
 });
 
 router.get("/projects/:id", auth, requireUser, async (req, res) => {
+  if (!validId(req.params.id)) {
+    return res.status(400).json({ error: "ID de proyecto inválido" });
+  }
   try {
     const project = await ScriptProject.findOne({
       _id: req.params.id,
@@ -395,6 +405,9 @@ router.get("/history", auth, requireUser, async (req, res) => {
 });
 
 router.put("/projects/:id", auth, requireUser, async (req, res) => {
+  if (!validId(req.params.id)) {
+    return res.status(400).json({ error: "ID de proyecto inválido" });
+  }
   try {
     const project = await ScriptProject.findOne({
       _id: req.params.id,
@@ -433,6 +446,9 @@ router.put("/projects/:id", auth, requireUser, async (req, res) => {
 });
 
 router.put("/:id", auth, requireUser, async (req, res) => {
+  if (!validId(req.params.id)) {
+    return res.status(400).json({ error: "ID de script inválido" });
+  }
   try {
     const script = await Script.findOne({
       _id: req.params.id,
@@ -474,37 +490,53 @@ router.put("/:id", auth, requireUser, async (req, res) => {
 });
 
 router.get("/:id", auth, requireUser, async (req, res) => {
-  const script = await Script.findOne({
-    _id: req.params.id,
-    user: req.user.id
-  });
-
-  if (!script) {
-    return res.status(404).json({
-      error: "Script no encontrado"
-    });
+  if (!validId(req.params.id)) {
+    return res.status(400).json({ error: "ID de script inválido" });
   }
+  try {
+    const script = await Script.findOne({
+      _id: req.params.id,
+      user: req.user.id
+    });
 
-  res.json({
-    script
-  });
+    if (!script) {
+      return res.status(404).json({
+        error: "Script no encontrado"
+      });
+    }
+
+    return res.json({
+      script
+    });
+  } catch (error) {
+    console.error("SCRIPT_GET_ERROR:", error);
+    return res.status(500).json({ error: "No se pudo cargar el script" });
+  }
 });
 
 router.delete("/:id", auth, requireUser, async (req, res) => {
-  const script = await Script.findOneAndDelete({
-    _id: req.params.id,
-    user: req.user.id
-  });
-
-  if (!script) {
-    return res.status(404).json({
-      error: "Script no encontrado"
-    });
+  if (!validId(req.params.id)) {
+    return res.status(400).json({ error: "ID de script inválido" });
   }
+  try {
+    const script = await Script.findOneAndDelete({
+      _id: req.params.id,
+      user: req.user.id
+    });
 
-  res.json({
-    deleted: true
-  });
+    if (!script) {
+      return res.status(404).json({
+        error: "Script no encontrado"
+      });
+    }
+
+    return res.json({
+      deleted: true
+    });
+  } catch (error) {
+    console.error("SCRIPT_DELETE_ERROR:", error);
+    return res.status(500).json({ error: "No se pudo eliminar el script" });
+  }
 });
 
 module.exports = router;

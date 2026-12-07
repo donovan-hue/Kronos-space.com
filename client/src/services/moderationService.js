@@ -79,7 +79,7 @@ export async function unhidePost(postId) {
 }
 
 export async function createReport({ targetType, targetId, reason, details = "" }) {
-  if (!["user", "post", "comment"].includes(targetType)) {
+  if (!["user", "post", "comment", "live"].includes(targetType)) {
     throw new Error("Tipo de reporte no válido");
   }
 

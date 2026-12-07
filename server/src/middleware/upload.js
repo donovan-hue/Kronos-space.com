@@ -39,6 +39,12 @@ const mediaMimeTypes = new Set([
   ...videoMimeTypes
 ]);
 
+const messageMediaMimeTypes = new Set([
+  ...imageMimeTypes,
+  ...videoMimeTypes,
+  ...audioMimeTypes
+]);
+
 // Adjuntos de un mensaje de chat: lo que de verdad se pega en una conversación.
 // Además de las imágenes, texto plano que se puede leer sin transcribir. No hay
 // PDF ni Office: exigen un extractor y el chat no lo tiene, así que prometer
@@ -282,6 +288,33 @@ function handleAudioUpload(fieldName) {
   });
 }
 
+function handleMessageMediaUpload(fieldName) {
+  return runUpload({
+    fieldName,
+    upload: createMulter({ allowedMimeTypes: messageMediaMimeTypes, maxFileSize: MAX_VIDEO_SIZE, unsupportedCode: "UNSUPPORTED_MESSAGE_MEDIA_TYPE" }),
+    unsupportedCode: "UNSUPPORTED_MESSAGE_MEDIA_TYPE",
+    unsupportedMessage: "Formato no permitido. Usa imagen JPG/PNG/WebP, video MP4/WebM/MOV o audio MP3/M4A/AAC/WAV/OGG/WebM.",
+    signatureCheck: (file) => {
+      if (imageMimeTypes.has(file.mimetype)) return hasValidImageSignature(file);
+      if (videoMimeTypes.has(file.mimetype)) return hasValidVideoSignature(file);
+      return hasValidAudioSignature(file);
+    },
+    mismatchMessage: "El contenido del archivo no coincide con su formato",
+    sizeGuard: (file) => {
+      if (imageMimeTypes.has(file.mimetype) && file.size > MAX_IMAGE_SIZE) {
+        return { status: 413, error: "La imagen no puede superar 10 MB" };
+      }
+      if (videoMimeTypes.has(file.mimetype) && file.size > MAX_VIDEO_SIZE) {
+        return { status: 413, error: "El video no puede superar 50 MB" };
+      }
+      if (audioMimeTypes.has(file.mimetype) && file.size > MAX_AUDIO_SIZE) {
+        return { status: 413, error: "El audio no puede superar 15 MB" };
+      }
+      return null;
+    }
+  });
+}
+
 /**
  * Subida de un adjunto de chat (campo `adjunto`): una imagen o un archivo de
  * texto. Las imágenes verifican firma binaria; el texto no tiene firma, así que
@@ -291,7 +324,7 @@ function handleAudioUpload(fieldName) {
 function handleChatUpload(fieldName) {
   return runUpload({
     fieldName,
-    upload: createMulter({ allowedMimeTypes: chatMimeTypes, maxFileSize: MAX_TEXT_SIZE, unsupportedCode: "UNSUPPORTED_CHAT_ATTACHMENT" }),
+    upload: createMulter({ allowedMimeTypes: chatMimeTypes, maxFileSize: MAX_IMAGE_SIZE, unsupportedCode: "UNSUPPORTED_CHAT_ATTACHMENT" }),
     unsupportedCode: "UNSUPPORTED_CHAT_ATTACHMENT",
     unsupportedMessage: "Adjunto no permitido. Usa imagen JPG/PNG/WebP o texto TXT/MD/CSV/JSON.",
     signatureCheck: (file) => (
@@ -327,6 +360,7 @@ function esTextoValido(buffer) {
 module.exports = {
   handleUpload,
   handleMediaUpload,
+  handleMessageMediaUpload,
   handleAudioUpload,
   handleChatUpload,
   hasValidImageSignature,
@@ -334,6 +368,7 @@ module.exports = {
   hasValidAudioSignature,
   imageMimeTypes,
   videoMimeTypes,
+  messageMediaMimeTypes,
   textMimeTypes,
   chatMimeTypes,
   audioMimeTypes,

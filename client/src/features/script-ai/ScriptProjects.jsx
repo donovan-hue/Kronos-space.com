@@ -77,7 +77,7 @@ export default function ScriptProjects({ onOpen, refreshKey = 0 }) {
       document.body.appendChild(link);
       link.click();
       link.remove();
-      window.URL.revokeObjectURL(url);
+      window.setTimeout(() => window.URL.revokeObjectURL(url), 1000);
     } catch (requestError) {
       setError(requestError.response?.data?.error || "No se pudo exportar el proyecto.");
     } finally {

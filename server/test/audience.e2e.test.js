@@ -194,7 +194,7 @@ mongoTest("remix private → no puede convertirse en public", async () => {
 
   const original = await createPost(author.token, {
     content: "Privada original",
-    media: { url: "/uploads/media/e2e-priv.jpg", type: "image" },
+    media: { url: `/uploads/media/e2e-priv-${crypto.randomBytes(6).toString("hex")}.jpg`, type: "image" },
     audience: { type: "private" }
   });
 
@@ -218,7 +218,7 @@ mongoTest("remix followers → no puede ampliar audiencia", async () => {
 
   const original = await createPost(author.token, {
     content: "Solo seguidores",
-    media: { url: "/uploads/media/e2e-foll.jpg", type: "image" },
+    media: { url: `/uploads/media/e2e-foll-${crypto.randomBytes(6).toString("hex")}.jpg`, type: "image" },
     audience: { type: "followers" }
   });
 

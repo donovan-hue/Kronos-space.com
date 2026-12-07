@@ -70,16 +70,16 @@ test('los dos jobs de E2E exigen la declaración de omisiones con tope cero', ()
     assert.ok(regla.por && regla.por.length > 40, `«${regla.patron}» necesita explicar por qué no se admite`);
   }
 
-  // La declaración de `validate` permite un tope positivo (allí no hay MongoDB
-  // y la omisión es legítima pero contada). El número exacto sube cuando un
-  // bloque añade E2E, así que aquí se mide que exista y sea > 0, y que la
-  // declaración de validate NO se haya quedado con el tope cero de los E2E.
+  // En `validate` (`npm test` del servidor) solo corren unitarias y contratos
+  // sin BD; las `*.e2e.test.js` corren aparte en `kronos-e2e.yml`. Por eso
+  // `validate` también mantiene tope 0 y falla si alguna prueba se omite.
   const validate = JSON.parse(fs.readFileSync(DECLARACION_VALIDATE, 'utf8'));
   const e2e = validate.declarados.find((regla) => regla.patron.includes('KRONOS_E2E_MONGODB_URI'));
   assert.ok(e2e, 'validate tiene que declarar el motivo de KRONOS_E2E_MONGODB_URI');
-  assert.ok(
-    Number.isInteger(e2e.hasta) && e2e.hasta > 0,
-    'el presupuesto de validate tiene que ser positivo y contado'
+  assert.equal(
+    e2e.hasta,
+    0,
+    'el presupuesto de validate debe mantenerse en 0 al separar las E2E en kronos-e2e.yml'
   );
 });
 
@@ -122,18 +122,14 @@ test('un TAP vacío no puede aprobar el presupuesto', () => {
 });
 
 test('validate respeta el tope declarado y falla solo al excederlo', () => {
-  // El tope se lee de la declaración, no se copia: cuando un bloque añade E2E
-  // el número sube a propósito y esta prueba no debe quedarse clavada en la
-  // cifra vieja (192 era el de `main` antes de 1.1-2.2). Lo que se mide es que
-  // el filtro respete el tope que diga el archivo, sea cual sea.
   const declaracion = JSON.parse(fs.readFileSync(DECLARACION_VALIDATE, 'utf8'));
   const tope = declaracion.declarados.find(
     (entrada) => entrada.patron === '^Requiere KRONOS_E2E_MONGODB_URI'
   ).hasta;
 
-  assert.ok(Number.isInteger(tope) && tope > 0, 'validate necesita un tope positivo declarado');
+  assert.equal(tope, 0, 'validate debe mantener tope 0 al ejecutar solo unitarias/contrato');
 
-  const dentro = filtrar(conOmisiones(tope, 'Requiere KRONOS_E2E_MONGODB_URI'), DECLARACION_VALIDATE);
+  const dentro = filtrar(limpio, DECLARACION_VALIDATE);
   assert.equal(dentro.status, 0, dentro.stdout);
 
   const fuera = filtrar(conOmisiones(tope + 1, 'Requiere KRONOS_E2E_MONGODB_URI'), DECLARACION_VALIDATE);

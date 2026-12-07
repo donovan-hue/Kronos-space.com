@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { getCreatorAnalytics } from "../../services/analyticsService";
 import Spinner from "../../components/ui/Spinner";
 
@@ -25,21 +25,29 @@ export default function Analytics() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const reqIdRef = useRef(0);
 
   const load = useCallback(async (windowDays) => {
+    const reqId = ++reqIdRef.current;
     setLoading(true);
     setError("");
     try {
-      setData(await getCreatorAnalytics(windowDays));
+      const result = await getCreatorAnalytics(windowDays);
+      if (reqId !== reqIdRef.current) return;
+      setData(result);
     } catch (requestError) {
+      if (reqId !== reqIdRef.current) return;
       setError(requestError.response?.data?.error || "No se pudo cargar tu analítica.");
     } finally {
-      setLoading(false);
+      if (reqId === reqIdRef.current) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     load(days);
+    return () => {
+      reqIdRef.current += 1;
+    };
   }, [days, load]);
 
   const peak = data ? maxInteractions(data.timeline) : 0;

@@ -5,8 +5,9 @@ const User = require("../users/User");
 const auth = require("../../middleware/auth");
 const { requireUser } = require("../../middleware/permissions");
 const moderation = require("../moderation/moderation.service");
-const { handleMediaUpload } = require("../../middleware/upload");
+const { handleMessageMediaUpload } = require("../../middleware/upload");
 const { saveBuffer, respondUploadError } = require("../../config/storage");
+const { findUnauthorizedUpload } = require("../../middleware/mediaAcl");
 const { isOnlineAsync } = require("./presence");
 const { deleteMessageByAuthor } = require("./deleteMessage");
 const {
@@ -40,7 +41,7 @@ router.post(
   "/media/upload",
   auth,
   requireUser,
-  handleMediaUpload("media"),
+  handleMessageMediaUpload("media"),
   async (req, res) => {
     try {
       if (!req.file || !req.file.buffer) {
@@ -361,6 +362,13 @@ router.post("/:userId", auth, requireUser, async (req, res) => {
 
     if (!text && !media.value) {
       return res.status(400).json({ error: "El mensaje está vacío" });
+    }
+
+    if (media.value?.url) {
+      const unauthorized = await findUnauthorizedUpload([media.value.url], req.user.id);
+      if (unauthorized) {
+        return res.status(403).json({ error: "No tienes permiso para usar un archivo ajeno", code: "MEDIA_FORBIDDEN" });
+      }
     }
 
     // 021: reenvío idempotente. Si el cliente ya envió este mismo

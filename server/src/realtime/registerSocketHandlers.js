@@ -7,6 +7,7 @@ const presence = require("../modules/messages/presence");
 const Conversation = require("../modules/conversations/Conversation");
 const LiveRoom = require("../modules/live/LiveRoom");
 const { socketJoinDecision } = require("../modules/live/live.access");
+const moderation = require("../modules/moderation/moderation.service");
 
 // Registra eventos sobre la instancia creada por el compositor; no escucha
 // puertos ni crea temporizadores al importar este módulo.
@@ -69,7 +70,7 @@ function registerSocketHandlers(io) {
 
     let lastTypingAt = 0;
 
-    socket.on("typing:start", (payload) => {
+    socket.on("typing:start", async (payload) => {
       const peerId =
         payload && typeof payload.peerId === "string"
           ? payload.peerId.trim()
@@ -86,6 +87,15 @@ function registerSocketHandlers(io) {
       }
 
       lastTypingAt = now;
+      if (mongoose.connection.readyState === 1) {
+        try {
+          if (await moderation.isBlockedBetween(socket.userId, peerId)) {
+            return;
+          }
+        } catch {
+          return;
+        }
+      }
       io.to(`user:${peerId}`).emit("typing:start", { from: socket.userId });
     });
 
@@ -177,6 +187,14 @@ function registerSocketHandlers(io) {
 
         if (!access.ok) {
           socket.emit("live:error", { roomId, code: access.code });
+          return;
+        }
+
+        if (
+          !access.isHost &&
+          await moderation.isBlockedBetween(socket.userId, room.host?._id || room.host)
+        ) {
+          socket.emit("live:error", { roomId, code: "LIVE_FORBIDDEN" });
           return;
         }
 
@@ -273,6 +291,15 @@ function registerSocketHandlers(io) {
     });
 
     socket.on("disconnect", () => {
+      if (socket.data.liveRooms instanceof Set) {
+        for (const roomId of socket.data.liveRooms) {
+          socket.to(`live:${roomId}`).emit("live:peer-left", {
+            peerId: socket.userId,
+            socketId: socket.id
+          });
+        }
+        socket.data.liveRooms.clear();
+      }
       if (presence.socketDisconnected(socket.userId, socket.id)) {
         io.emit("presence:changed", { userId: socket.userId, online: false });
       }

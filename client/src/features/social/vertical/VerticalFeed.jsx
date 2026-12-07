@@ -1,10 +1,12 @@
 import { relojVideo } from "../../../lib/videoClock";
 import { secuenciaDeVideo } from "../../../lib/videoSequence";
 import VideoSequence from "../../../components/media/VideoSequence";
+import VideoTrim from "../../../components/media/VideoTrim";
 import VideoVoice from "../../../components/media/VideoVoice";
 import VideoMusic from "../../../components/media/VideoMusic";
 import VideoToneOverlays from "../../../components/media/VideoToneOverlays";
 import { cssFiltroVideo } from "../../../lib/mediaStudio";
+import { textoDeVtt } from "../../../lib/subtitles";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Bookmark, MessageCircle, RefreshCw, Settings, Subtitles, Volume2, VolumeX } from "lucide-react";
@@ -29,6 +31,7 @@ export default function VerticalFeed() {
   const { posts, updatePost, hasMore, loading, loadingMore, error, refresh, loadMore } = useVerticalFeed({ limit: 10 });
   const [muted, setMuted] = useState(loadVideoMuted);
   const [busy, setBusy] = useState({ like: "", save: "" });
+  const [actionError, setActionError] = useState("");
   const [qualityMap, setQualityMap] = useState(new Map());
   const [ccMap, setCcMap] = useState(new Map());
   const [activeMenuPostId, setActiveMenuPostId] = useState(null);
@@ -107,6 +110,12 @@ export default function VerticalFeed() {
         event.preventDefault();
         const current = currentIndexOf(containerRef.current, videosRef.current);
         goToIndex(current - 1);
+      } else if (event.key === " ") {
+        event.preventDefault();
+        const current = currentIndexOf(containerRef.current, videosRef.current);
+        const item = containerRef.current?.querySelectorAll(".k-vertical-item")?.[current];
+        const video = item?.querySelector("video");
+        togglePlay(video);
       } else if (event.key.toLowerCase() === "m") {
         setMuted((value) => {
           saveVideoMuted(!value);
@@ -127,7 +136,11 @@ export default function VerticalFeed() {
   }
 
   function handleStageTap(post, event) {
-    if (event.target.closest(".k-vertical-quality-menu") || event.target.closest("button")) {
+    if (
+      event.target.closest(".k-vertical-quality-menu") ||
+      event.target.closest("button") ||
+      event.target.closest("a")
+    ) {
       return;
     }
     const now = Date.now();
@@ -171,23 +184,30 @@ export default function VerticalFeed() {
     setActiveMenuPostId(null);
 
     if (videoNode) {
-      setTimeout(() => {
-        videoNode.currentTime = currentTime;
-        if (isPlaying) videoNode.play().catch(() => {});
-      }, 50);
+      const restorePosition = () => {
+        try {
+          videoNode.currentTime = currentTime;
+        } catch {
+          /* algunos navegadores rechazan seek antes de decodificar metadata */
+        }
+        if (isPlaying) Promise.resolve(videoNode.play()).catch(() => {});
+      };
+      videoNode.addEventListener("loadedmetadata", restorePosition, { once: true });
     }
   }
 
   async function react(post) {
     if (busy.like === post._id) return;
     setBusy((state) => ({ ...state, like: post._id }));
+    setActionError("");
     const snapshot = post;
     updatePost(post._id, (current) => optimisticReaction(current, "like"));
     try {
       const response = await likePost(post._id);
       updatePost(post._id, (current) => reactionFromResponse(current, response));
-    } catch {
+    } catch (requestError) {
       updatePost(post._id, () => snapshot);
+      setActionError(requestError?.response?.data?.error || "No se pudo actualizar tu reacción.");
     } finally {
       setBusy((state) => ({ ...state, like: "" }));
     }
@@ -239,6 +259,8 @@ export default function VerticalFeed() {
           </button>
         </div>
       </header>
+
+      {actionError && <p className="k-state k-state-error" role="alert">{actionError}</p>}
 
       {loading ? (
         <div className="k-vertical-list" aria-busy="true" aria-label="Cargando videos">
@@ -292,17 +314,36 @@ export default function VerticalFeed() {
                       const bar = video.parentElement?.querySelector(`progress[data-for="${post._id}"]`);
                       if (bar && video.duration) bar.value = (video.currentTime / video.duration) * 100;
                     }}
-                  />
+                  >
+                    {isCcActive && hasSubtitles && (
+                      post.media.subtitles
+                        .filter((s) => s.approved !== false && (s.url || s.vttContent))
+                        .map((s, idx) => (
+                          <track
+                            key={`vsub-${s.lang || idx}`}
+                            kind="subtitles"
+                            src={s.url ? mediaUrl(s.url) : `data:text/vtt;charset=utf-8,${encodeURIComponent(s.vttContent)}`}
+                            srcLang={s.lang || "es"}
+                            label={s.label || "Español"}
+                            default={idx === 0}
+                          />
+                        ))
+                    )}
+                  </video>
 
                   <VideoToneOverlays media={post.media} />
-            <VideoMusic media={post.media} />
-            <VideoVoice media={post.media} />
-            <VideoSequence media={post.media} loop />
+                  <VideoTrim media={post.media} />
+                  <VideoMusic media={post.media} />
+                  <VideoVoice media={post.media} />
+                  <VideoSequence media={post.media} loop />
 
-                  {/* Subtítulos automáticos / CC overlay */}
                   {isCcActive && hasSubtitles && (
                     <div className="k-vertical-cc-overlay" aria-live="polite">
-                      <span>{post.media.subtitles[0]?.vttContent || post.content || "Subtítulos activados"}</span>
+                      <span>
+                        {textoDeVtt(post.media.subtitles[0]?.vttContent) ||
+                          post.content ||
+                          "Subtítulos activados"}
+                      </span>
                     </div>
                   )}
 
@@ -353,15 +394,17 @@ export default function VerticalFeed() {
                   >
                     <Bookmark size={22} aria-hidden="true" />
                   </button>
-                  <button
-                    type="button"
-                    className={`k-vertical-action ${isCcActive ? "is-active" : ""}`}
-                    onClick={() => toggleCc(post._id)}
-                    aria-label={isCcActive ? "Desactivar subtítulos" : "Activar subtítulos (CC)"}
-                    title="Subtítulos (CC)"
-                  >
-                    <Subtitles size={20} aria-hidden="true" />
-                  </button>
+                  {hasSubtitles && (
+                    <button
+                      type="button"
+                      className={`k-vertical-action ${isCcActive ? "is-active" : ""}`}
+                      onClick={() => toggleCc(post._id)}
+                      aria-label={isCcActive ? "Desactivar subtítulos" : "Activar subtítulos (CC)"}
+                      title="Subtítulos (CC)"
+                    >
+                      <Subtitles size={20} aria-hidden="true" />
+                    </button>
+                  )}
                   {videoVariants.length > 0 && (
                     <button
                       type="button"

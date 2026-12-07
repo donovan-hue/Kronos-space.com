@@ -64,9 +64,11 @@ async function marcar({ dryRun = false } = {}) {
 
   const candidatas = await Story.find(filtro).select("_id").lean();
   if (!dryRun && candidatas.length) {
+    const ahora = new Date();
+    const hasta = new Date(ahora.getTime() + MARGEN_DIAS * DIA_MS);
     await Story.updateMany(
       { _id: { $in: candidatas.map((s) => s._id) } },
-      { $set: { retentionFlaggedAt: new Date() } }
+      { $set: { retentionFlaggedAt: ahora, archivedUntil: hasta } }
     );
   }
   return { marcadas: candidatas.length, protegidas: destacadas.size };
@@ -74,9 +76,13 @@ async function marcar({ dryRun = false } = {}) {
 
 async function borrar({ dryRun = false } = {}) {
   const destacadas = await historiasDestacadas();
+  const ahora = new Date();
   const filtro = {
     retentionFlaggedAt: { $ne: null },
-    createdAt: { $lte: fechaCorte(RETENCION_DIAS + MARGEN_DIAS) }
+    $or: [
+      { archivedUntil: { $lte: ahora } },
+      { archivedUntil: null, createdAt: { $lte: fechaCorte(RETENCION_DIAS + MARGEN_DIAS) } }
+    ]
   };
   if (destacadas.size) filtro._id = { $nin: [...destacadas].map((id) => new mongoose.Types.ObjectId(id)) };
 

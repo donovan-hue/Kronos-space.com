@@ -36,8 +36,11 @@ export default function PromptLibrary({ onUsePrompt, onUseStyle }) {
   const [elegido, setElegido] = useState(null);
   const [valores, setValores] = useState({});
   const [nombre, setNombre] = useState("");
+  const [nombreEstilo, setNombreEstilo] = useState("");
   const [mensaje, setMensaje] = useState("");
   const [cargando, setCargando] = useState(false);
+  const [busy, setBusy] = useState("");
+  const [confirmandoId, setConfirmandoId] = useState("");
 
   useEffect(() => {
     if (!abierta) return undefined;
@@ -73,6 +76,7 @@ export default function PromptLibrary({ onUsePrompt, onUseStyle }) {
     setElegido(instrumento);
     setValores({});
     setNombre("");
+    setNombreEstilo("");
     setMensaje("");
   }
 
@@ -83,14 +87,15 @@ export default function PromptLibrary({ onUsePrompt, onUseStyle }) {
     : "";
 
   async function guardar() {
-    if (!elegido) return;
+    if (!elegido || busy) return;
     if (!nombre.trim()) {
       setMensaje("Ponle un nombre al preset.");
       return;
     }
+    setBusy("guardar");
     try {
       const preset = await createPromptPreset({
-        nombre,
+        nombre: nombre.trim(),
         tipo: "preset",
         instrumento: elegido.codigo,
         valores,
@@ -100,27 +105,35 @@ export default function PromptLibrary({ onUsePrompt, onUseStyle }) {
       setMensaje("Preset guardado.");
     } catch (error) {
       setMensaje(error.response?.data?.error || "No se pudo guardar el preset.");
+    } finally {
+      setBusy("");
     }
   }
 
   async function guardarEstilo() {
+    if (busy) return;
     const texto = valores.estiloVisual?.trim();
-    if (!nombre.trim() || !texto) {
+    if (!nombreEstilo.trim() || !texto) {
       setMensaje("El estilo necesita nombre y descripción.");
       return;
     }
+    setBusy("estilo");
     try {
-      const preset = await createPromptPreset({ nombre, tipo: "estilo", estiloVisual: texto });
+      const preset = await createPromptPreset({ nombre: nombreEstilo.trim(), tipo: "estilo", estiloVisual: texto });
       setPresets((lista) => [preset, ...lista]);
-      setNombre("");
+      setNombreEstilo("");
       setValores({});
       setMensaje("Estilo guardado.");
     } catch (error) {
       setMensaje(error.response?.data?.error || "No se pudo guardar el estilo.");
+    } finally {
+      setBusy("");
     }
   }
 
   async function usar(preset) {
+    if (busy) return;
+    setBusy(`usar-${preset._id}`);
     try {
       const resultado = await applyPromptPreset(preset._id);
       if (resultado.estilo) {
@@ -135,25 +148,40 @@ export default function PromptLibrary({ onUsePrompt, onUseStyle }) {
       )));
     } catch (error) {
       setMensaje(error.response?.data?.error || "No se pudo aplicar el preset.");
+    } finally {
+      setBusy("");
     }
   }
 
   async function alternarFavorito(preset) {
+    if (busy) return;
+    setBusy(`fav-${preset._id}`);
     try {
       const actualizado = await updatePromptPreset(preset._id, { favorito: !preset.favorito });
       setPresets((lista) => lista.map((item) => (item._id === preset._id ? actualizado : item)));
     } catch {
       setMensaje("No se pudo cambiar el favorito.");
+    } finally {
+      setBusy("");
     }
   }
 
   async function borrar(preset) {
+    if (busy) return;
+    if (confirmandoId !== preset._id) {
+      setConfirmandoId(preset._id);
+      return;
+    }
+    setBusy(`borrar-${preset._id}`);
     try {
       await deletePromptPreset(preset._id);
       setPresets((lista) => lista.filter((item) => item._id !== preset._id));
+      setConfirmandoId("");
       setMensaje("Preset borrado.");
     } catch {
       setMensaje("No se pudo borrar el preset.");
+    } finally {
+      setBusy("");
     }
   }
 
@@ -252,27 +280,28 @@ export default function PromptLibrary({ onUsePrompt, onUseStyle }) {
               {elegido.codigo === "img_styles" ? (
                 <div className="k-prompt-save">
                   <label>Nombre del estilo propio
-                    <input value={nombre} onChange={(event) => setNombre(event.target.value)} maxLength={80} />
+                    <input value={nombreEstilo} onChange={(event) => setNombreEstilo(event.target.value)} maxLength={80} disabled={Boolean(busy)} />
                   </label>
                   <label>Descripción visual
                     <textarea
                       value={valores.estiloVisual || ""}
                       placeholder="cromo líquido, reflejos nítidos, fondo negro"
                       onChange={(event) => setValores((previo) => ({ ...previo, estiloVisual: event.target.value }))}
+                      disabled={Boolean(busy)}
                     />
                   </label>
-                  <button className="k-button k-button-secondary" type="button" onClick={guardarEstilo}>
-                    Guardar como estilo
+                  <button className="k-button k-button-secondary" type="button" onClick={guardarEstilo} disabled={Boolean(busy)}>
+                    {busy === "estilo" ? "Guardando..." : "Guardar como estilo"}
                   </button>
                 </div>
               ) : null}
 
               <div className="k-prompt-save">
                 <label>Nombre del preset
-                  <input value={nombre} onChange={(event) => setNombre(event.target.value)} maxLength={80} />
+                  <input value={nombre} onChange={(event) => setNombre(event.target.value)} maxLength={80} disabled={Boolean(busy)} />
                 </label>
-                <button className="k-button k-button-secondary" type="button" onClick={guardar} disabled={!textoArmado}>
-                  Guardar preset
+                <button className="k-button k-button-secondary" type="button" onClick={guardar} disabled={!textoArmado || Boolean(busy)}>
+                  {busy === "guardar" ? "Guardando..." : "Guardar preset"}
                 </button>
               </div>
             </div>
@@ -294,16 +323,28 @@ export default function PromptLibrary({ onUsePrompt, onUseStyle }) {
                 {preset.tipo === "estilo" ? preset.estiloVisual : preset.prompt}
               </p>
               <footer>
-                <button className="k-button k-button-secondary" type="button" onClick={() => usar(preset)}>Usar</button>
+                <button className="k-button k-button-secondary" type="button" disabled={Boolean(busy)} onClick={() => usar(preset)}>Usar</button>
                 <button
                   className="k-button k-button-ghost"
                   type="button"
                   aria-pressed={Boolean(preset.favorito)}
+                  disabled={Boolean(busy)}
                   onClick={() => alternarFavorito(preset)}
                 >
                   {preset.favorito ? "★ Favorito" : "☆ Favorito"}
                 </button>
-                <button className="k-button k-button-danger" type="button" onClick={() => borrar(preset)}>Borrar</button>
+                {confirmandoId === preset._id ? (
+                  <>
+                    <button className="k-button k-button-danger" type="button" disabled={Boolean(busy)} onClick={() => borrar(preset)}>
+                      {busy === `borrar-${preset._id}` ? "Borrando..." : "Confirmar"}
+                    </button>
+                    <button className="k-button k-button-ghost" type="button" disabled={Boolean(busy)} onClick={() => setConfirmandoId("")}>
+                      Cancelar
+                    </button>
+                  </>
+                ) : (
+                  <button className="k-button k-button-danger" type="button" disabled={Boolean(busy)} onClick={() => borrar(preset)}>Borrar</button>
+                )}
                 <span className="k-muted">{preset.usos || 0} usos</span>
               </footer>
             </article>

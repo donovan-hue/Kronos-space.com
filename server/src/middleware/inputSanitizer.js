@@ -63,7 +63,13 @@ function sanitizeValue(value) {
         continue;
       }
 
-      sanitized[key] = sanitizeValue(nestedValue);
+      const result = sanitizeValue(nestedValue);
+      if (result === EMPTY_AFTER_SANITIZE) {
+        strippedKeys += 1;
+        continue;
+      }
+
+      sanitized[key] = result;
     }
 
     // Objeto que solo tenía claves peligrosas: se descarta por completo.

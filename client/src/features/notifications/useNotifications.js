@@ -51,9 +51,6 @@ export default function useNotifications(filter) {
 
   // Socket: llegada en vivo (contrato original, ahora escribe al caché).
   useEffect(() => {
-    const socket = getSocket();
-    if (!socket) return undefined;
-
     const receive = (item) => {
       if (!item?._id) return;
 
@@ -93,8 +90,21 @@ export default function useNotifications(filter) {
       }
     };
 
-    socket.on("notification:new", receive);
-    return () => socket.off("notification:new", receive);
+    let bound = null;
+    const attach = (socket) => {
+      if (bound === socket) return;
+      if (bound) bound.off("notification:new", receive);
+      bound = socket || null;
+      if (bound) bound.on("notification:new", receive);
+    };
+
+    const sync = () => attach(getSocket());
+    sync();
+    window.addEventListener("kronos:socket-changed", sync);
+    return () => {
+      window.removeEventListener("kronos:socket-changed", sync);
+      if (bound) bound.off("notification:new", receive);
+    };
   }, [queryClient]);
 
   async function mark(id) {

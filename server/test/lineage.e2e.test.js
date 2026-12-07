@@ -104,7 +104,7 @@ mongoTest("lineage: el remix conserva la media original y la atribución la fija
 
   const original = await createPost(author.token, {
     content: "Obra original",
-    media: { url: "/uploads/media/e2e-obra.jpg", type: "image", alt: "Obra" }
+    media: { url: `/uploads/media/e2e-obra-${crypto.randomBytes(5).toString("hex")}.jpg`, type: "image", alt: "Obra" }
   });
 
   // El cliente no puede falsificar linaje de remix en la creación genérica.
@@ -143,7 +143,7 @@ mongoTest("lineage: las publicaciones de Kairos llegan etiquetadas como IA", asy
 
   const published = await createPost(creator.token, {
     content: "Generado con Kairos",
-    media: { url: "/uploads/media/e2e-kairos.png", type: "image", alt: "Generación" },
+    media: { url: `/uploads/media/e2e-kairos-${crypto.randomBytes(5).toString("hex")}.png`, type: "image", alt: "Generación" },
     lineage: { tool: "kairos-image", aiGenerated: true }
   });
   assert.equal(published.lineage.tool, "kairos-image");
@@ -167,7 +167,7 @@ mongoTest("lineage: no se puede remezclar lo que no se puede ver", async () => {
 
   const privatePost = await createPost(author.token, {
     content: "Solo seguidores",
-    media: { url: "/uploads/media/e2e-privada.jpg", type: "image" },
+    media: { url: `/uploads/media/e2e-privada-${crypto.randomBytes(5).toString("hex")}.jpg`, type: "image" },
     audience: { type: "followers" }
   });
 

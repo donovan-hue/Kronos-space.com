@@ -26,12 +26,12 @@ const { ROOT, EXIT, parseArgs, writeReport, run, requireServerModule } = require
 
 const UPLOAD_PREFIX = "/uploads/";
 const BUCKET = "kronosUploads";
-const UPLOAD_DIRS = ["media", "avatars", "covers"];
+const UPLOAD_DIRS = ["media", "avatars", "covers", "music", "voices", "chat"];
 const DEFAULT_SAMPLE = 0; // 0 = todos los documentos
 
 const IMAGE_EXT = new Set(["jpg", "jpeg", "png", "gif", "webp", "avif", "bmp", "heic"]);
 const VIDEO_EXT = new Set(["mp4", "webm", "mov", "m4v", "avi", "mkv"]);
-const AUDIO_EXT = new Set(["mp3", "wav", "ogg", "m4a", "aac"]);
+const AUDIO_EXT = new Set(["mp3", "wav", "ogg", "opus", "m4a", "aac"]);
 
 function extensionOf(url) {
   const match = /\.([a-z0-9]+)$/i.exec(String(url || "").split("?")[0]);

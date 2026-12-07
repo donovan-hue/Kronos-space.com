@@ -37,7 +37,11 @@ export default function ProfilePrivacy({ embedded = false, initialUser = null })
     try {
       const result = normalize(await updateProfilePrivacy(privacy));
       setPrivacy(result); setSaved(result);
-      updateUser({ ...getUser(), profilePrivacy: result });
+      try {
+        updateUser({ ...getUser(), profilePrivacy: result });
+      } catch {
+        /* almacenamiento local no disponible; la privacidad ya se guardó en el servidor */
+      }
       setMessage("Privacidad del perfil guardada.");
     } catch (requestError) {
       setError(requestError.response?.data?.error || "No se pudo guardar. Tus cambios siguen aquí para reintentar.");

@@ -40,10 +40,20 @@ test("en un `labeled` trivial el payload trae `issue`, no `pull_request`: tambi�
 });
 
 test("sin etiqueta no hay aprobación, y sin payload tampoco", () => {
-  assert.deepEqual(etiquetasDelEvento(payload({ pull_request: { labels: [] } })), []);
-  assert.equal(hayAprobacion([]), false);
-  assert.deepEqual(etiquetasDelEvento(undefined), []);
-  assert.deepEqual(etiquetasDelEvento("/no/existe/event.json"), []);
+  const prevEventPath = process.env.GITHUB_EVENT_PATH;
+  process.env.GITHUB_EVENT_PATH = payload({
+    pull_request: { labels: [{ name: "documentation" }, { name: ETIQUETA_APROBACION }] }
+  });
+  try {
+    assert.deepEqual(etiquetasDelEvento(payload({ pull_request: { labels: [] } })), []);
+    assert.equal(hayAprobacion([]), false);
+    assert.deepEqual(etiquetasDelEvento(undefined), []);
+    assert.deepEqual(etiquetasDelEvento(""), []);
+    assert.deepEqual(etiquetasDelEvento("/no/existe/event.json"), []);
+  } finally {
+    if (prevEventPath === undefined) delete process.env.GITHUB_EVENT_PATH;
+    else process.env.GITHUB_EVENT_PATH = prevEventPath;
+  }
 });
 
 test("un payload ilegible se lee como «sin aprobación», nunca como «sin problema»", () => {

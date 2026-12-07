@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { recorteInicial, validarRecorte } from "../../lib/videoTrimEditor";
 import { duracionEstimada, lineasDeSubtitulo, textoDeVtt } from "../../lib/subtitles";
 
@@ -16,6 +16,7 @@ import { duracionEstimada, lineasDeSubtitulo, textoDeVtt } from "../../lib/subti
  * pregunta al propio `<video>`.
  */
 export default function VideoTrimEditor({ media, onSave, onSaveSubtitles, onCancel, saving = false }) {
+  const formRef = useRef(null);
   const inicial = recorteInicial(media);
   const [inicio, setInicio] = useState(inicial.inicio);
   const [fin, setFin] = useState(inicial.fin);
@@ -32,7 +33,8 @@ export default function VideoTrimEditor({ media, onSave, onSaveSubtitles, onCanc
   // propio elemento de video al cargar los metadatos.
   useEffect(() => {
     if (duracion > 0) return undefined;
-    const video = document.querySelector(".k-post-media video, .k-media-viewer video");
+    const scope = formRef.current?.closest("article, .k-post, .k-media-viewer");
+    const video = scope?.querySelector("video") || document.querySelector(".k-post-media video, .k-media-viewer video");
     if (!video) return undefined;
     const alCargar = () => {
       if (Number.isFinite(video.duration) && video.duration > 0) {
@@ -55,6 +57,8 @@ export default function VideoTrimEditor({ media, onSave, onSaveSubtitles, onCanc
     setError("");
     try {
       await onSaveSubtitles(subtitulos);
+    } catch (requestError) {
+      setError(requestError?.response?.data?.error || requestError?.message || "No se pudieron guardar los subtítulos.");
     } finally {
       setSavingSubs(false);
     }
@@ -69,7 +73,7 @@ export default function VideoTrimEditor({ media, onSave, onSaveSubtitles, onCanc
   }
 
   return (
-    <form className="k-video-trim-editor" onSubmit={guardar}>
+    <form ref={formRef} className="k-video-trim-editor" onSubmit={guardar}>
       <p className="k-muted">
         Elige qué tramo se reproduce. El archivo original no se modifica.
       </p>

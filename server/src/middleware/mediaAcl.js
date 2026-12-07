@@ -29,6 +29,7 @@ const AVATARS_AND_COVERS = /^\/uploads\/(?:avatars|covers)\//;
 const MEDIA_PATH = /^\/uploads\/media\//;
 const MUSIC_PATH = /^\/uploads\/music\//;
 const VOICES_PATH = /^\/uploads\/voices\//;
+const CHAT_PATH = /^\/uploads\/chat\//;
 
 function cache(res, isPublic) {
   res.locals.mediaCacheControl = isPublic
@@ -131,6 +132,7 @@ async function postsFor(url) {
     $or: [
       { "media.url": url },
       { "media.posterUrl": url },
+      { "media.edit.clips.url": url },
       { "mediaItems.url": url },
       { "mediaItems.posterUrl": url }
     ]
@@ -164,8 +166,26 @@ async function draftsFor(url) {
 
 async function generationsFor(url) {
   const ImageGeneration = require("../modules/image-ai/ImageGeneration");
+  const VideoGeneration = require("../modules/video-ai/VideoGeneration");
 
-  return ImageGeneration.find({ imageUrl: url }).lean();
+  const [images, videos] = await Promise.all([
+    ImageGeneration.find({ imageUrl: url }).select("user").lean(),
+    VideoGeneration.find({ videoUrl: url }).select("user").lean()
+  ]);
+
+  return [...images, ...videos];
+}
+
+async function chatConversationOwnedBy(url, viewerId) {
+  if (!viewerId) return false;
+  const ChatConversation = require("../modules/ai-core/ChatConversation");
+
+  return Boolean(
+    await ChatConversation.findOne({
+      user: viewerId,
+      "messages.adjuntos.url": url
+    }).select("_id").lean()
+  );
 }
 
 async function catalogMusicFor(url) {
@@ -219,6 +239,12 @@ async function canViewMessage(message, viewerId) {
 async function postCachePolicy(post, viewerId) {
   if (!post) return null;
 
+  if (post.moderation?.hidden) {
+    const authorId = String(post.author?._id || post.author || "");
+    if (!viewerId || authorId !== String(viewerId)) return null;
+    return { isPublic: false };
+  }
+
   const isPublic = (post?.audience?.type || "public") === "public";
 
   if (isPublic && !viewerId) return { isPublic: true };
@@ -254,9 +280,10 @@ async function mediaAcl(req, res, next) {
   const isMedia = MEDIA_PATH.test(url);
   const isMusic = MUSIC_PATH.test(url);
   const isVoices = VOICES_PATH.test(url);
+  const isChat = CHAT_PATH.test(url);
 
-  // Nada fuera de las cinco carpetas declaradas en storage.js.
-  if (!isMedia && !isMusic && !isVoices) {
+  // Nada fuera de las seis carpetas declaradas en storage.js.
+  if (!isMedia && !isMusic && !isVoices && !isChat) {
     return deny(req, res);
   }
 
@@ -273,12 +300,20 @@ async function mediaAcl(req, res, next) {
     const viewerId = auth?.user?.id || null;
 
     // Propietario de la subida (metadata de GridFS). Vale igual para media,
-    // música y voces: las tres se guardan con `ownerId` en `saveBuffer`.
+    // música, voces y adjuntos de chat: todos se guardan con `ownerId`.
     const ownerId = await uploadOwner(url);
 
     if (viewerId && ownerId && String(ownerId) === String(viewerId)) {
       cache(res, false);
       return next();
+    }
+
+    if (isChat) {
+      if (viewerId && await chatConversationOwnedBy(url, viewerId)) {
+        cache(res, false);
+        return next();
+      }
+      return deny(req, res);
     }
 
     if (isMedia) {
@@ -289,9 +324,10 @@ async function mediaAcl(req, res, next) {
       }
 
       for (const story of await storiesFor(url)) {
+        const isAuthor = viewerId && String(story.author?._id || story.author || "") === String(viewerId);
         const expired = story.expiresAt && new Date(story.expiresAt).getTime() <= Date.now();
-        if (expired) continue;
-        if (await postCachePolicy(story, viewerId)) {
+        if (expired && !isAuthor) continue;
+        if (isAuthor || await postCachePolicy(story, viewerId)) {
           // Las historias caducan: incluso las públicas no se guardan una semana.
           cache(res, false);
           return next();
@@ -355,5 +391,84 @@ async function mediaAcl(req, res, next) {
   }
 }
 
-module.exports = { mediaAcl };
+/**
+ * Verifica que un usuario no referencie archivos privados ajenos al crear
+ * publicaciones, historias o mensajes (evita publicar un `/uploads/...` ajeno
+ * para exponerlo vía `mediaAcl`). Devuelve la primera URL no autorizada o `null`.
+ */
+async function findUnauthorizedUpload(urls, userId, { allowCatalog = true, requireKnownOwner = false } = {}) {
+  if (!connected() || !userId) return null;
+  const unique = [...new Set((Array.isArray(urls) ? urls : []).filter((u) => typeof u === "string" && u.startsWith("/uploads/")))];
+  const actor = String(userId);
+
+  for (const url of unique) {
+    if (AVATARS_AND_COVERS.test(url)) continue;
+
+    if (allowCatalog && MUSIC_PATH.test(url) && await catalogMusicFor(url)) continue;
+    if (allowCatalog && VOICES_PATH.test(url) && await catalogVoiceFor(url)) continue;
+
+    const ownerId = await uploadOwner(url);
+    if (ownerId) {
+      if (String(ownerId) !== actor) return url;
+      continue;
+    }
+
+    if (CHAT_PATH.test(url)) {
+      if (await chatConversationOwnedBy(url, actor)) continue;
+      return url;
+    }
+
+    if (requireKnownOwner) return url;
+
+    // Sin metadatos en GridFS (legado o tests): solo se bloquea si el archivo
+    // pertenece exclusivamente a contenido privado o generaciones de terceros.
+    if (MEDIA_PATH.test(url)) {
+      const gens = await generationsFor(url);
+      if (gens.length > 0 && !gens.some((g) => String(g.user) === actor)) {
+        return url;
+      }
+      const drafts = await draftsFor(url);
+      if (drafts.length > 0 && !drafts.some((d) => String(d.author) === actor)) {
+        return url;
+      }
+      const msgs = await messagesFor(url);
+      if (msgs.length > 0) {
+        let allowedMsg = false;
+        for (const msg of msgs) {
+          if (await canViewMessage(msg, actor)) {
+            allowedMsg = true;
+            break;
+          }
+        }
+        if (!allowedMsg) return url;
+      }
+      const posts = await postsFor(url);
+      if (
+        posts.length > 0 &&
+        !posts.some(
+          (p) =>
+            String(p.author?._id || p.author || "") === actor ||
+            ((p.audience?.type || "public") === "public" && !p.moderation?.hidden)
+        )
+      ) {
+        return url;
+      }
+      const stories = await storiesFor(url);
+      if (
+        stories.length > 0 &&
+        !stories.some(
+          (s) =>
+            String(s.author?._id || s.author || "") === actor ||
+            (s.audience?.type || "public") === "public"
+        )
+      ) {
+        return url;
+      }
+    }
+  }
+
+  return null;
+}
+
+module.exports = { mediaAcl, uploadOwner, findUnauthorizedUpload };
 module.exports.mediaPath = mediaPath;

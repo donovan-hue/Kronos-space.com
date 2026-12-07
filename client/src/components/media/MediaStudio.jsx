@@ -156,14 +156,21 @@ export default function MediaStudio({
   // Al cerrar el estudio se suelta el micrófono y se olvida la grabación: no
   // se queda un micrófono abierto ni un archivo suelto en memoria.
   useEffect(() => {
-    if (open) return undefined;
-    return () => {
+    if (!open) {
       grabadoraRef.current?.stop?.();
       grabadoraRef.current = null;
       setGrabando(false);
       setVozArchivo(null);
-      setVozPreview("");
+      setVozPreview((prev) => {
+        if (prev?.startsWith("blob:")) URL.revokeObjectURL(prev);
+        return "";
+      });
       setVoz(VOZ_BASE);
+      return undefined;
+    }
+    return () => {
+      grabadoraRef.current?.stop?.();
+      grabadoraRef.current = null;
     };
   }, [open]);
 
@@ -290,7 +297,10 @@ export default function MediaStudio({
         const archivo = new File([blob], `voz-${Date.now()}.${tipo.includes("mp4") ? "m4a" : "webm"}`, { type: tipo });
         const urlLocal = URL.createObjectURL(blob);
         setVozArchivo(archivo);
-        setVozPreview(urlLocal);
+        setVozPreview((prev) => {
+          if (prev?.startsWith("blob:")) URL.revokeObjectURL(prev);
+          return urlLocal;
+        });
         leerDuracionDeAudio(urlLocal, (largo) => {
           setVoz((previo) => ({
             ...previo,

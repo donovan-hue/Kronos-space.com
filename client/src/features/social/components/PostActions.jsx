@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
 import { Bookmark, ChevronDown, MessageCircle, Send } from "lucide-react";
 import PostMoreMenu from "./PostMoreMenu";
@@ -28,6 +28,26 @@ export default function PostActions({
 }) {
   const postId = post?._id;
   const [pickerOpen, setPickerOpen] = useState(false);
+  const pickerWrapRef = useRef(null);
+
+  useEffect(() => {
+    if (!pickerOpen) return undefined;
+    function onKeyDown(event) {
+      if (event.key === "Escape") setPickerOpen(false);
+    }
+    function onPointerDown(event) {
+      if (pickerWrapRef.current && !pickerWrapRef.current.contains(event.target)) {
+        setPickerOpen(false);
+      }
+    }
+    document.addEventListener("keydown", onKeyDown);
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("pointerdown", onPointerDown);
+    };
+  }, [pickerOpen]);
+
   const reactionType = getReactionType(post);
   const selected = REACTION_OPTIONS.find((item) => item.type === reactionType);
   const reactionsCount = typeof post?.reactionsCount === "number"
@@ -47,7 +67,7 @@ export default function PostActions({
   const reactionLabel = selected?.label || "Reaccionar";
   return (
     <div className="k-post-actions k-post-actions-iconic">
-      <div className="k-reaction-control">
+      <div className="k-reaction-control" ref={pickerWrapRef}>
         <motion.button
           type="button"
           className={`k-reaction-button ${reactionType ? "is-liked" : ""}`}

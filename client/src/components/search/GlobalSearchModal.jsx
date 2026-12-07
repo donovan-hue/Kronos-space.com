@@ -79,10 +79,11 @@ export default function GlobalSearchModal({ isOpen, onClose }) {
     });
   });
   topics.forEach((t) => {
+    const cleanTag = String(t.tag || "").replace(/^#/, "");
     flatItems.push({
       type: "topic",
-      id: `topic-${t.tag}`,
-      url: `/explore?q=${encodeURIComponent(`#${t.tag}`)}`,
+      id: `topic-${cleanTag}`,
+      url: `/hashtag/${encodeURIComponent(cleanTag)}`,
       data: t
     });
   });

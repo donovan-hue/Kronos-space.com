@@ -14,7 +14,8 @@ import {
   heartbeatLiveRoom,
   getLiveChat,
   sendLiveChat,
-  banFromLiveRoom
+  banFromLiveRoom,
+  unbanFromLiveRoom
 } from "../../services/liveService";
 import { connectSocket, getSocket } from "../../services/socket";
 import EmptyState from "../../components/ui/EmptyState";
@@ -97,6 +98,8 @@ export default function Live() {
   // Expulsión: la UI solo la ofrece al anfitrión, pero la puerta la cierra el
   // servidor por HTTP y por socket.
   const [banTarget, setBanTarget] = useState("");
+  const [participants, setParticipants] = useState([]);
+  const [bans, setBans] = useState([]);
   // Denunciar la sala desde dentro (bloque 1.5). El servidor solo acepta
   // salas que el denunciante puede ver, y devuelve el mismo 404 si no.
   const [reportandoSala, setReportandoSala] = useState(false);
@@ -221,8 +224,8 @@ export default function Live() {
 
   useEffect(() => {
     const token = getToken();
-    const socket = token ? connectSocket(token) : getSocket();
-    if (!socket) return undefined;
+    const initialSocket = token ? connectSocket(token) : getSocket();
+    let boundSocket = null;
 
     function onPeerJoined(payload) {
       const peerId = String(payload?.peerId || "");
@@ -263,7 +266,7 @@ export default function Live() {
           }
           const answer = await pc.createAnswer();
           await pc.setLocalDescription(answer);
-          socket.emit("live:signal", {
+          boundSocket?.emit("live:signal", {
             roomId,
             targetPeerId: fromPeerId,
             signal: { type: "answer", sdp: pc.localDescription.toJSON() }
@@ -330,24 +333,47 @@ export default function Live() {
       else if (code === "LIVE_NOT_IN_ROOM") setError("Todavía no estás dentro de la sala.");
     }
 
-    socket.on("live:peer-joined", onPeerJoined);
-    socket.on("live:peer-left", onPeerLeft);
-    socket.on("live:signal", onSignal);
-    socket.on("live:room-ended", onEnded);
-    socket.on("live:viewer-count", onCount);
-    socket.on("live:invited", onInvited);
-    socket.on("live:room-started", onStarted);
-    socket.on("live:error", onError);
+    function onParticipantBanned(payload) {
+      if (!activeRef.current || String(payload?.roomId || "") !== String(activeRef.current._id)) return;
+      onPeerLeft({ peerId: payload?.userId });
+    }
+
+    function detach(target) {
+      if (!target) return;
+      target.off("live:peer-joined", onPeerJoined);
+      target.off("live:peer-left", onPeerLeft);
+      target.off("live:participant-banned", onParticipantBanned);
+      target.off("live:signal", onSignal);
+      target.off("live:room-ended", onEnded);
+      target.off("live:viewer-count", onCount);
+      target.off("live:invited", onInvited);
+      target.off("live:room-started", onStarted);
+      target.off("live:error", onError);
+    }
+
+    function attach(target) {
+      if (boundSocket === target) return;
+      detach(boundSocket);
+      boundSocket = target || null;
+      if (!boundSocket) return;
+      boundSocket.on("live:peer-joined", onPeerJoined);
+      boundSocket.on("live:peer-left", onPeerLeft);
+      boundSocket.on("live:participant-banned", onParticipantBanned);
+      boundSocket.on("live:signal", onSignal);
+      boundSocket.on("live:room-ended", onEnded);
+      boundSocket.on("live:viewer-count", onCount);
+      boundSocket.on("live:invited", onInvited);
+      boundSocket.on("live:room-started", onStarted);
+      boundSocket.on("live:error", onError);
+    }
+
+    attach(initialSocket);
+    const sync = () => attach(getSocket());
+    window.addEventListener("kronos:socket-changed", sync);
 
     return () => {
-      socket.off("live:peer-joined", onPeerJoined);
-      socket.off("live:peer-left", onPeerLeft);
-      socket.off("live:signal", onSignal);
-      socket.off("live:room-ended", onEnded);
-      socket.off("live:viewer-count", onCount);
-      socket.off("live:invited", onInvited);
-      socket.off("live:room-started", onStarted);
-      socket.off("live:error", onError);
+      window.removeEventListener("kronos:socket-changed", sync);
+      detach(boundSocket);
     };
   }, [closePeers, ensurePeer, offerTo, refresh, stopLocal]);
 
@@ -616,16 +642,30 @@ export default function Live() {
     return () => clearInterval(timer);
   }, [hosting, active?._id]);
 
+  const refreshRoster = useCallback(async (roomId) => {
+    if (!roomId) return;
+    try {
+      const data = await getLiveRoomById(roomId);
+      if (!mountedRef.current || String(activeRef.current?._id || "") !== String(roomId)) return;
+      if (Array.isArray(data?.participants)) setParticipants(data.participants);
+      if (Array.isArray(data?.bans)) setBans(data.bans);
+    } catch {
+      /* el roster es informativo; no interrumpe la sala si falla */
+    }
+  }, []);
+
   // Carga el chat al entrar y lo mantiene con el socket.
   useEffect(() => {
-    if (!active?._id) return undefined;
+    if (!active?._id) {
+      setParticipants([]);
+      setBans([]);
+      return undefined;
+    }
     let vigente = true;
     getLiveChat(active._id)
       .then((mensajes) => { if (vigente) setChat(mensajes); })
       .catch(() => { if (vigente) setChat([]); });
-
-    const socket = getSocket();
-    if (!socket) return () => { vigente = false; };
+    refreshRoster(active._id);
 
     const recibir = (payload) => {
       if (String(payload?.roomId || "") !== String(active._id)) return;
@@ -636,13 +676,37 @@ export default function Live() {
       setError("El anfitrión te sacó de esta sala.");
       exitRoom(false);
     };
+    const actualizarRoster = (payload) => {
+      if (String(payload?.roomId || "") !== String(active._id)) return;
+      refreshRoster(active._id);
+    };
 
-    socket.on("live:chat", recibir);
-    socket.on("live:banned", expulsado);
+    let boundSocket = null;
+    const detach = (target) => {
+      if (!target) return;
+      target.off("live:chat", recibir);
+      target.off("live:banned", expulsado);
+      target.off("live:viewer-count", actualizarRoster);
+      target.off("live:participant-banned", actualizarRoster);
+    };
+    const attach = (target) => {
+      if (boundSocket === target) return;
+      detach(boundSocket);
+      boundSocket = target || null;
+      if (!boundSocket) return;
+      boundSocket.on("live:chat", recibir);
+      boundSocket.on("live:banned", expulsado);
+      boundSocket.on("live:viewer-count", actualizarRoster);
+      boundSocket.on("live:participant-banned", actualizarRoster);
+    };
+
+    attach(getSocket());
+    const sync = () => attach(getSocket());
+    window.addEventListener("kronos:socket-changed", sync);
     return () => {
       vigente = false;
-      socket.off("live:chat", recibir);
-      socket.off("live:banned", expulsado);
+      window.removeEventListener("kronos:socket-changed", sync);
+      detach(boundSocket);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active?._id]);
@@ -662,20 +726,65 @@ export default function Live() {
     }
   }
 
-  async function expulsar() {
-    const userId = banTarget.trim();
-    if (!userId || !active?._id) return;
+  async function expulsar(targetUserId) {
+    const userId = String(typeof targetUserId === "string" ? targetUserId : banTarget).trim();
+    if (!userId || !active?._id || busy === "ban") return;
     setBusy("ban");
+    setError("");
     try {
       await banFromLiveRoom(active._id, userId);
-      setBanTarget("");
+      if (typeof targetUserId !== "string") setBanTarget("");
+      setParticipants((current) => current.filter((p) => String(p.user?._id || p.user || "") !== userId));
       setNotice("Participante expulsado.");
+      refreshRoster(active._id);
     } catch (requestError) {
       setError(requestError.response?.data?.error || "No se pudo expulsar.");
     } finally {
       setBusy("");
     }
   }
+
+  async function levantarExpulsion(userId) {
+    const cleanId = String(userId || "").trim();
+    if (!cleanId || !active?._id || busy) return;
+    setBusy(`unban-${cleanId}`);
+    setError("");
+    try {
+      await unbanFromLiveRoom(active._id, cleanId);
+      setBans((current) => current.filter((b) => String(b.user?._id || b.user || "") !== cleanId));
+      setNotice("Expulsión levantada.");
+    } catch (requestError) {
+      setError(requestError.response?.data?.error || "No se pudo levantar la expulsión.");
+    } finally {
+      setBusy("");
+    }
+  }
+
+  const labelByUserId = useMemo(() => {
+    const map = new Map();
+    if (active?.host && typeof active.host === "object") {
+      const id = String(active.host._id || "");
+      const label = active.host.displayName || (active.host.username ? `@${active.host.username}` : "");
+      if (id && label) map.set(id, label);
+    }
+    for (const entry of participants) {
+      const u = entry?.user;
+      if (u && typeof u === "object") {
+        const id = String(u._id || "");
+        const label = u.displayName || (u.username ? `@${u.username}` : "");
+        if (id && label) map.set(id, label);
+      }
+    }
+    return map;
+  }, [active?.host, participants]);
+
+  const otherParticipants = useMemo(
+    () => participants.filter((entry) => {
+      const id = String(entry?.user?._id || entry?.user || "");
+      return id && id !== meId;
+    }),
+    [participants, meId]
+  );
   const visibleMine = mine.filter((room) => !publicRooms.some((open) => String(open._id) === String(room._id)));
   const videoRoom = active?.type === "video" || active?.type === "screen";
   const screenSupported = Boolean(globalThis.navigator?.mediaDevices?.getDisplayMedia);
@@ -737,13 +846,26 @@ export default function Live() {
               {!videoRoom && <span className="k-live-mic" aria-hidden="true" />}
               <small>Tú</small>
             </div>
-            {remotes.map((remote) => (
-              <div className="k-live-tile" key={remote.peerId}>
-                <MediaView stream={remote.stream} video={videoRoom} label="Participante" />
-                {!videoRoom && <span className="k-live-mic" aria-hidden="true" />}
-                <small>Participante</small>
-              </div>
-            ))}
+            {remotes.map((remote) => {
+              const label = labelByUserId.get(String(remote.peerId)) || "Participante";
+              return (
+                <div className="k-live-tile" key={remote.peerId}>
+                  <MediaView stream={remote.stream} video={videoRoom} label={label} />
+                  {!videoRoom && <span className="k-live-mic" aria-hidden="true" />}
+                  <small>{label}</small>
+                  {hosting && (
+                    <button
+                      type="button"
+                      className="k-button k-button-ghost"
+                      disabled={busy === "ban"}
+                      onClick={() => expulsar(String(remote.peerId))}
+                    >
+                      Expulsar
+                    </button>
+                  )}
+                </div>
+              );
+            })}
           </div>
 
           {hosting && (
@@ -766,6 +888,29 @@ export default function Live() {
 
           {hosting && (
             <div className="k-live-ban">
+              {otherParticipants.length > 0 && (
+                <div aria-label="Participantes en la sala">
+                  <small className="k-muted">Participantes activos</small>
+                  <div className="k-button-group">
+                    {otherParticipants.map((entry) => {
+                      const u = entry?.user;
+                      const uid = String(u?._id || u || "");
+                      const label = (u && typeof u === "object" && (u.displayName || (u.username ? `@${u.username}` : ""))) || uid;
+                      return (
+                        <button
+                          key={uid}
+                          type="button"
+                          className="k-button k-button-ghost"
+                          disabled={busy === "ban"}
+                          onClick={() => expulsar(uid)}
+                        >
+                          Expulsar a {label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
               <label>
                 Expulsar por ID de usuario
                 <input
@@ -776,9 +921,32 @@ export default function Live() {
                   autoComplete="off"
                 />
               </label>
-              <button type="button" className="k-button k-button-ghost" onClick={expulsar} disabled={busy === "ban" || !banTarget.trim()}>
+              <button type="button" className="k-button k-button-ghost" onClick={() => expulsar()} disabled={busy === "ban" || !banTarget.trim()}>
                 {busy === "ban" ? "Expulsando…" : "Expulsar"}
               </button>
+              {bans.length > 0 && (
+                <div aria-label="Usuarios expulsados">
+                  <small className="k-muted">Expulsados ({bans.length})</small>
+                  <div className="k-button-group">
+                    {bans.map((ban) => {
+                      const u = ban?.user;
+                      const uid = String(u?._id || u || "");
+                      const label = (u && typeof u === "object" && (u.displayName || (u.username ? `@${u.username}` : ""))) || uid;
+                      return (
+                        <button
+                          key={uid}
+                          type="button"
+                          className="k-button k-button-secondary"
+                          disabled={busy === `unban-${uid}`}
+                          onClick={() => levantarExpulsion(uid)}
+                        >
+                          {busy === `unban-${uid}` ? "Quitando…" : `Quitar expulsión: ${label}`}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 

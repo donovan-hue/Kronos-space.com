@@ -54,7 +54,9 @@ const videoGenerationSchema = new mongoose.Schema(
     // copia durable existe; mientras tanto puede ser la del proveedor.
     videoUrl: {
       type: String,
-      default: ""
+      default: "",
+      trim: true,
+      maxlength: 2000
     },
     // URL original del proveedor, solo para diagnóstico: caduca y no debe
     // usarse para servir la pieza.

@@ -165,7 +165,16 @@ router.get("/:id/status", auth, requireUser, async (req, res) => {
           await generation.save();
 
           if (generation.status === "completed") {
-            await ensureStoredVideo(generation);
+            try {
+              await ensureStoredVideo(generation);
+            } catch (storeError) {
+              generation.status = "failed";
+              generation.videoUrl = "";
+              generation.stored = false;
+              generation.error = storeError?.message || "VIDEO_RESULT_UNAVAILABLE";
+              await generation.save();
+              throw storeError;
+            }
           }
         }
       } catch (error) {

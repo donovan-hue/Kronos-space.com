@@ -50,6 +50,8 @@ export default function StoryArchive() {
   const [seleccion, setSeleccion] = useState([]);
   const [tituloDestacado, setTituloDestacado] = useState("");
   const [creando, setCreando] = useState(false);
+  const [confirmandoDestacado, setConfirmandoDestacado] = useState("");
+  const [borrandoDestacado, setBorrandoDestacado] = useState("");
 
   const cargarDestacados = useCallback(async () => {
     try {
@@ -82,11 +84,21 @@ export default function StoryArchive() {
   }
 
   async function borrarDestacado(id) {
+    if (borrandoDestacado) return;
+    if (confirmandoDestacado !== id) {
+      setConfirmandoDestacado(id);
+      return;
+    }
+    setBorrandoDestacado(id);
+    setError("");
     try {
       await deleteStoryHighlight(id);
+      setConfirmandoDestacado("");
       await cargarDestacados();
     } catch (requestError) {
       setError(requestError?.response?.data?.error || "No se pudo eliminar el destacado.");
+    } finally {
+      setBorrandoDestacado("");
     }
   }
 
@@ -117,7 +129,11 @@ export default function StoryArchive() {
     setCargandoMas(true);
     try {
       const resultado = await getMyStoryArchive({ page: pagina + 1 });
-      setStories((actual) => [...actual, ...resultado.stories]);
+      setStories((actual) => {
+        const vistos = new Set(actual.map((item) => String(item._id)));
+        const nuevas = resultado.stories.filter((item) => !vistos.has(String(item._id)));
+        return [...actual, ...nuevas];
+      });
       setHayMas(resultado.hayMas);
       setPagina(resultado.page);
       if (resultado.total !== null) setTotal(resultado.total);
@@ -182,9 +198,36 @@ export default function StoryArchive() {
                   <strong>{item.title || "Sin título"}</strong>
                   <small className="k-muted">{item.count} {item.count === 1 ? "historia" : "historias"}</small>
                 </span>
-                <button type="button" className="k-story-icon-button" onClick={() => borrarDestacado(item.id)} aria-label={`Eliminar destacado ${item.title || "sin título"}`}>
-                  <Trash2 size={15} />
-                </button>
+                {confirmandoDestacado === item.id ? (
+                  <span className="k-inline-actions">
+                    <button
+                      type="button"
+                      className="k-button k-button-danger"
+                      disabled={Boolean(borrandoDestacado)}
+                      onClick={() => borrarDestacado(item.id)}
+                    >
+                      {borrandoDestacado === item.id ? "Eliminando…" : "Confirmar"}
+                    </button>
+                    <button
+                      type="button"
+                      className="k-button k-button-ghost"
+                      disabled={Boolean(borrandoDestacado)}
+                      onClick={() => setConfirmandoDestacado("")}
+                    >
+                      Cancelar
+                    </button>
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    className="k-story-icon-button"
+                    disabled={Boolean(borrandoDestacado)}
+                    onClick={() => borrarDestacado(item.id)}
+                    aria-label={`Eliminar destacado ${item.title || "sin título"}`}
+                  >
+                    <Trash2 size={15} />
+                  </button>
+                )}
               </li>
             ))}
           </ul>
@@ -288,6 +331,7 @@ export default function StoryArchive() {
       {viewerIndex >= 0 && stories.length > 0 && (
         <StoryViewer
           groups={[{ author: { _id: me.id, username: me.username, displayName: me.displayName, avatar: me.avatar }, stories }]}
+          startStoryIndex={viewerIndex}
           onClose={() => setViewerIndex(-1)}
           onChanged={load}
         />

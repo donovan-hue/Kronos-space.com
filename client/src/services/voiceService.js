@@ -20,9 +20,10 @@ export const MOTIVO_SIN_VOCES =
 export const MOTIVO_SIN_GRABACION =
   "Graba tu voz en off desde el estudio para usarla en la pieza.";
 
-export async function obtenerVoces() {
+export async function obtenerVoces({ todas = false } = {}) {
   try {
-    const { data } = await api.get("/voices", { params: { limite: 60 } });
+    const params = todas ? { limite: 60, todas: 1 } : { limite: 60 };
+    const { data } = await api.get("/voices", { params });
     const voces = Array.isArray(data?.voces) ? data.voces : Array.isArray(data) ? data : [];
     return {
       voces: voces
@@ -38,6 +39,8 @@ export async function obtenerVoces() {
           duracion: Number(voz.duracion || 0),
           modelo: String(voz.modelo || ""),
           vozProveedor: String(voz.vozProveedor || ""),
+          licencia: String(voz.licencia || ""),
+          lista: voz.lista !== false,
           ajustes: Array.isArray(voz.ajustes) ? voz.ajustes.slice(0, 6) : [],
           disponible: voz.disponible !== false,
           motivo: String(voz.motivo || "")

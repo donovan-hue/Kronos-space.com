@@ -3,6 +3,7 @@ import { Link, useLocation } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { generateImage, getImageHistory } from "../../services/aiService";
+import { getPromptCatalog } from "../../services/promptService";
 import { mediaUrl } from "../../services/mediaUrl";
 import { imagePromptSchema } from "../../schemas";
 import EmptyState from "../../components/ui/EmptyState";
@@ -93,8 +94,7 @@ export default function ImageGenerator() {
   /** Catálogo de estilos del servidor; si falla, se queda el de fábrica. */
   useEffect(() => {
     let vivo = true;
-    import("../../services/promptService")
-      .then(({ getPromptCatalog }) => getPromptCatalog())
+    getPromptCatalog()
       .then((data) => {
         if (vivo && data.estilos.length) setEstilos(opcionesDeEstilo(data.estilos));
       })

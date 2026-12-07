@@ -179,7 +179,11 @@ function ProfileContent({ lookup }) {
       setProfile((current) => ({ ...current, ...updated }));
       // La copia local de la sesión alimenta la barra superior y los
       // comentarios: sin esto el nombre nuevo no se vería hasta recargar.
-      updateUser({ ...(getUser() || {}), displayName: updated.displayName, bio: updated.bio });
+      try {
+        updateUser({ ...(getUser() || {}), displayName: updated.displayName, bio: updated.bio });
+      } catch {
+        /* almacenamiento local no disponible; el cambio ya se guardó en el servidor */
+      }
       setIdentityOpen(false);
       showToast?.("Perfil actualizado.");
     } catch (requestError) {
@@ -221,14 +225,22 @@ function ProfileContent({ lookup }) {
         const updated = await uploadAvatar(editedFile);
         if (!updated?.avatar) throw new Error("El servidor no devolvió la foto guardada. Intenta de nuevo.");
         setProfile(current => ({ ...current, ...updated }));
-        updateUser({ ...getUser(), ...updated });
+        try {
+          updateUser({ ...getUser(), ...updated });
+        } catch {
+          /* almacenamiento local no disponible; el avatar ya se guardó en el servidor */
+        }
         setSuccess("Avatar actualizado correctamente.");
       } else {
         setCoverUploading(true);
         const updated = await uploadCover(editedFile);
         if (!updated?.cover) throw new Error("El servidor no devolvió la portada guardada. Intenta de nuevo.");
         setProfile(current => ({ ...current, cover: updated.cover }));
-        updateUser({ ...getUser(), cover: updated.cover });
+        try {
+          updateUser({ ...getUser(), cover: updated.cover });
+        } catch {
+          /* almacenamiento local no disponible; la portada ya se guardó en el servidor */
+        }
         setSuccess("Portada actualizada.");
       }
       setProfileImageEditor(null);
@@ -764,9 +776,23 @@ function ProfileContent({ lookup }) {
         profile={profile}
         currentUserId={meId}
         onClose={() => setFollowDialog(null)}
-        onCountChange={(delta) => setProfile((current) => {
-          if (!current || current.followersCount === null) return current;
-          const currentCount = Number.isInteger(current.followersCount) ? current.followersCount : Array.isArray(current.followers) ? current.followers.length : followersCount;
+        onCountChange={(delta, field = "followers") => setProfile((current) => {
+          if (!current) return current;
+          if (field === "following") {
+            if (current.followingCount === null) return current;
+            const currentCount = Number.isInteger(current.followingCount)
+              ? current.followingCount
+              : Array.isArray(current.following)
+                ? current.following.length
+                : followingCount;
+            return { ...current, followingCount: Math.max(0, currentCount + delta) };
+          }
+          if (current.followersCount === null) return current;
+          const currentCount = Number.isInteger(current.followersCount)
+            ? current.followersCount
+            : Array.isArray(current.followers)
+              ? current.followers.length
+              : followersCount;
           return { ...current, followersCount: Math.max(0, currentCount + delta) };
         })}
       />

@@ -796,11 +796,18 @@ router.patch(
         update.resolvedAt = null;
       }
 
-      const report = await Report.findByIdAndUpdate(reportId, update, {
-        new: true
-      }).lean();
-      if (!report) return res.status(404).json({ error: "Reporte no encontrado" });
-      if (!report.appeal?.status) {
+      const existing = await Report.findById(reportId).select("appeal").lean();
+      if (!existing) return res.status(404).json({ error: "Reporte no encontrado" });
+      if (!existing.appeal?.status) {
+        return res.status(409).json({ error: "Este reporte no tiene apelación" });
+      }
+
+      const report = await Report.findOneAndUpdate(
+        { _id: reportId, "appeal.status": { $exists: true, $nin: ["", null] } },
+        { $set: update },
+        { new: true }
+      ).lean();
+      if (!report) {
         return res.status(409).json({ error: "Este reporte no tiene apelación" });
       }
 

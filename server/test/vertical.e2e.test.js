@@ -114,24 +114,24 @@ mongoTest("vertical: solo videos no horizontales entran al feed", async () => {
 
   const vertical = await createPost(author.token, {
     content: "Vertical",
-    media: { url: "/uploads/media/e2e-vertical.mp4", type: "video", width: 1080, height: 1920 }
+    media: { url: `/uploads/media/e2e-vertical-${crypto.randomBytes(6).toString("hex")}.mp4`, type: "video", width: 1080, height: 1920 }
   });
   assert.strictEqual(vertical.media.orientation, "vertical");
 
   const horizontal = await createPost(author.token, {
     content: "Horizontal",
-    media: { url: "/uploads/media/e2e-horizontal.mp4", type: "video", width: 1920, height: 1080 }
+    media: { url: `/uploads/media/e2e-horizontal-${crypto.randomBytes(6).toString("hex")}.mp4`, type: "video", width: 1920, height: 1080 }
   });
   assert.strictEqual(horizontal.media.orientation, "horizontal");
 
   const legacy = await createPost(author.token, {
     content: "Sin dimensiones",
-    media: { url: "/uploads/media/e2e-legacy.mp4", type: "video" }
+    media: { url: `/uploads/media/e2e-legacy-${crypto.randomBytes(6).toString("hex")}.mp4`, type: "video" }
   });
 
   const image = await createPost(author.token, {
     content: "Solo texto e imagen",
-    media: { url: "/uploads/media/e2e-foto.jpg", type: "image" }
+    media: { url: `/uploads/media/e2e-foto-${crypto.randomBytes(6).toString("hex")}.jpg`, type: "image" }
   });
 
   const feed = await request("/api/posts/vertical?page=1&limit=10", { token: follower.token });
@@ -152,7 +152,7 @@ mongoTest("vertical: la audiencia de la publicación se respeta", async () => {
 
   await createPost(author.token, {
     content: "Solo seguidores",
-    media: { url: "/uploads/media/e2e-seguidores.mp4", type: "video", width: 720, height: 1280 },
+    media: { url: `/uploads/media/e2e-seguidores-${crypto.randomBytes(6).toString("hex")}.mp4`, type: "video", width: 720, height: 1280 },
     audience: { type: "followers" }
   });
 
@@ -171,7 +171,7 @@ mongoTest("vertical: bloquear al autor lo saca del feed vertical", async () => {
   await request(`/api/users/${author.id}/follow`, { method: "POST", token: viewer.token });
   await createPost(author.token, {
     content: "Video visible",
-    media: { url: "/uploads/media/e2e-bloqueo.mp4", type: "video", width: 1080, height: 1920 }
+    media: { url: `/uploads/media/e2e-bloqueo-${crypto.randomBytes(6).toString("hex")}.mp4`, type: "video", width: 1080, height: 1920 }
   });
 
   const before = await request("/api/posts/vertical", { token: viewer.token });
@@ -193,7 +193,7 @@ mongoTest("vertical: la paginación no repite videos", async () => {
   for (let index = 0; index < 5; index += 1) {
     const post = await createPost(author.token, {
       content: `Video ${index}`,
-      media: { url: `/uploads/media/e2e-page-${index}.mp4`, type: "video", width: 1080, height: 1920 }
+      media: { url: `/uploads/media/e2e-page-${index}-${crypto.randomBytes(6).toString("hex")}.mp4`, type: "video", width: 1080, height: 1920 }
     });
     created.push(post._id);
   }

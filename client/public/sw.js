@@ -10,7 +10,7 @@
  *    manda al abrirse con el `url` que traían.
  */
 
-const CACHE = "kronos-shell-v1";
+const CACHE = "kronos-shell-v2";
 const SHELL = ["/", "/index.html", "/icon.svg", "/manifest.webmanifest"];
 
 self.addEventListener("install", (event) => {
@@ -34,8 +34,14 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
-  // La API y el socket nunca salen de la caché.
-  if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/socket.io/")) return;
+  // La API, el socket y los archivos protegidos (/uploads) nunca salen de la caché.
+  if (
+    url.pathname.startsWith("/api/") ||
+    url.pathname.startsWith("/socket.io/") ||
+    url.pathname.startsWith("/uploads/")
+  ) {
+    return;
+  }
 
   // Navegación: red primero y, si falla, el armazón guardado.
   if (request.mode === "navigate") {
@@ -46,7 +52,7 @@ self.addEventListener("fetch", (event) => {
   }
 
   // Estáticos con hash: caché primero (su nombre cambia cuando cambian).
-  if (url.pathname.startsWith("/assets/") || SHELL.includes(url.pathname)) {
+  if (url.pathname.startsWith("/assets/")) {
     event.respondWith(
       caches.match(request).then((hit) => hit || fetch(request).then((response) => {
         if (response.ok && response.type === "basic") {
@@ -56,12 +62,29 @@ self.addEventListener("fetch", (event) => {
         return response;
       }))
     );
+    return;
+  }
+
+  // Armazón sin hash: red primero con respaldo en caché para no congelar versiones viejas.
+  if (SHELL.includes(url.pathname)) {
+    event.respondWith(
+      fetch(request)
+        .then((response) => {
+          if (response.ok && response.type === "basic") {
+            const copia = response.clone();
+            caches.open(CACHE).then((cache) => cache.put(request, copia));
+          }
+          return response;
+        })
+        .catch(() => caches.match(request).then((hit) => hit || Response.error()))
+    );
   }
 });
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const destino = event.notification.data?.url || "/home";
+  const raw = String(event.notification.data?.url || "/home");
+  const destino = raw.startsWith("/") && !raw.startsWith("//") ? raw : "/home";
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clientes) => {
       for (const cliente of clientes) {

@@ -203,31 +203,32 @@ export default function KairosChat() {
     // mandar una captura es una fricción inventada.
     if ((!message && adjuntos.length === 0) || sending) return;
 
-    let id = conversationId;
-    // El primer mensaje de la bandeja crea el hilo: así no hay conversaciones
-    // vacías en la lista si el usuario se arrepiente antes de escribir.
-    if (!id) {
-      id = await startConversation();
-      if (!id) return;
-    }
-
     const adjuntosDelMensaje = adjuntos;
     setSending(true);
     setError("");
     setNotice("");
-    // Eco inmediato del mensaje propio: el servidor confirmará con el hilo
-    // completo, pero la pantalla no se queda muda mientras responde.
-    queryClient.setQueryData(queryKeys.chatConversation(id), (cache) => ({
-      conversation: cache?.conversation || { _id: id },
-      messages: [
-        ...(cache?.messages || []),
-        { _id: `local-${Date.now()}`, role: "user", content: message, adjuntos: adjuntosDelMensaje, estado: "ok", createdAt: new Date().toISOString() }
-      ]
-    }));
-    setDraft("");
-    setAdjuntos([]);
 
+    let id = conversationId;
     try {
+      // El primer mensaje de la bandeja crea el hilo: así no hay conversaciones
+      // vacías en la lista si el usuario se arrepiente antes de escribir.
+      if (!id) {
+        id = await startConversation();
+        if (!id) return;
+      }
+
+      // Eco inmediato del mensaje propio: el servidor confirmará con el hilo
+      // completo, pero la pantalla no se queda muda mientras responde.
+      queryClient.setQueryData(queryKeys.chatConversation(id), (cache) => ({
+        conversation: cache?.conversation || { _id: id },
+        messages: [
+          ...(cache?.messages || []),
+          { _id: `local-${Date.now()}`, role: "user", content: message, adjuntos: adjuntosDelMensaje, estado: "ok", createdAt: new Date().toISOString() }
+        ]
+      }));
+      setDraft("");
+      setAdjuntos([]);
+
       const result = await sendKairosMessage({
         message,
         conversationId: id,
@@ -247,7 +248,7 @@ export default function KairosChat() {
       if (adjuntosDelMensaje.length) setAdjuntos(adjuntosDelMensaje);
       // El servidor guardó el mensaje y el error: se recarga el hilo real en
       // vez de inventar una respuesta que no existió.
-      if (queryClient) {
+      if (queryClient && id) {
         await queryClient.invalidateQueries({ queryKey: queryKeys.chatConversation(id) });
         refreshList();
       }
@@ -279,8 +280,15 @@ export default function KairosChat() {
 
   async function renameCurrent() {
     if (!conversationId) return;
-    const title = window.prompt("Nuevo título de la conversación", conversation?.title || "");
-    if (title === null) return;
+    const raw = window.prompt("Nuevo título de la conversación", conversation?.title || "");
+    if (raw === null) return;
+    const title = raw.trim();
+    if (!title) {
+      setError("Escribe un título válido para la conversación.");
+      return;
+    }
+    if (title === (conversation?.title || "").trim()) return;
+    setError("");
     try {
       await renameChatConversation(conversationId, title);
       await queryClient.invalidateQueries({ queryKey: queryKeys.chatConversation(conversationId) });

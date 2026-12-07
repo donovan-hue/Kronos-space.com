@@ -51,7 +51,7 @@ bloque de identidad, y se regenera.
 - La geometría del shell (anchos, niveles) sale de `design-tokens.css` y de
   las reglas del shell en `kronos.css`. No volver a declarar un ancho en
   otra parte.
-- Los 24 `!important` restantes son guardas de movimiento reducido y colores
+- Los 22 `!important` restantes son guardas de movimiento reducido y colores
   forzados. Los controla `test/css-cascade.test.mjs`; no subir el presupuesto
   sin demostrar una necesidad de accesibilidad.
 - El reset vive en `tailwind.css`, en `base`. Anidarlo bajo `kronos` anularía

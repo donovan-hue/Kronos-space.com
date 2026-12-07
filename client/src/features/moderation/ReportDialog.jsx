@@ -57,7 +57,7 @@ export default function ReportDialog({
       setError(
         code === "REPORT_DUPLICATE"
           ? "Ya reportaste este contenido y sigue en revisión."
-          : requestError.response?.data?.error || "No se pudo enviar el reporte."
+          : requestError.response?.data?.error || requestError.message || "No se pudo enviar el reporte."
       );
     } finally {
       setSending(false);

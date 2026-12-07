@@ -331,8 +331,8 @@ test("las historias se pintan con stickers y la encuesta no se destripa antes de
   assert.match(capa, /is-middle/);
   assert.match(capa, /is-bottom/);
   // Mención y etiqueta son enlaces de verdad, no texto muerto.
-  assert.match(capa, /to=\{`\/profile\/\$\{sticker\.text\}`\}/);
-  assert.match(capa, /to=\{`\/hashtag\/\$\{sticker\.text\}`\}/);
+  assert.match(capa, /to=\{`\/profile\/\$\{(?:encodeURIComponent\()?sticker\.text(?:\))?\}`\}/);
+  assert.match(capa, /to=\{`\/hashtag\/\$\{(?:encodeURIComponent\()?sticker\.text(?:\))?\}`\}/);
   // Antes de votar se ven las opciones; después, el resultado.
   assert.match(capa, /const mostrarResultado = story\.mine \|\| estado\.myVote !== null;/);
   // La música no suena sola y se reinicia al cambiar de historia.

@@ -16,9 +16,10 @@ import { api } from "./apiClient";
 export const MOTIVO_SIN_CATALOGO =
   "No se pudo leer el catálogo de música del servidor. Vuelve a intentarlo en un momento.";
 
-export async function obtenerCatalogoMusica() {
+export async function obtenerCatalogoMusica({ todas = false } = {}) {
   try {
-    const { data } = await api.get("/music", { params: { limite: 60 } });
+    const params = todas ? { limite: 60, todas: 1 } : { limite: 60 };
+    const { data } = await api.get("/music", { params });
     const pistas = Array.isArray(data?.pistas) ? data.pistas : Array.isArray(data) ? data : [];
     return {
       pistas: pistas.filter((pista) => pista && pista._id && pista.titulo).map((pista) => ({
@@ -27,6 +28,8 @@ export async function obtenerCatalogoMusica() {
         autor: String(pista.autor || ""),
         duracion: Number(pista.duracion || 0),
         etiquetas: Array.isArray(pista.etiquetas) ? pista.etiquetas.slice(0, 4) : [],
+        licencia: String(pista.licencia || ""),
+        publicada: pista.publicada !== false,
         url: pista.url || "",
         tipo: "catalogo"
       })),

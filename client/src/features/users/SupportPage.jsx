@@ -19,6 +19,7 @@ function SupportContent({ userId }) {
     queryFn: () => userId ? getCreatorSupport(userId) : getSupportHistory(role)
   });
   const creator = query.data?.creator;
+  const stats = query.data?.stats;
   const me = getUser();
   const ownProfile = creator && String(creator._id) === String(me?._id || me?.id);
   const transactions = query.data?.transactions || [];
@@ -39,6 +40,13 @@ function SupportContent({ userId }) {
         creator ? <div className="k-feature-panel">
           <h2>@{creator.username}</h2>
           <p>{creator.displayName}</p>
+          {stats && (
+            <p className="k-muted" role="status">
+              <strong>{stats.totalStardust ?? 0} ★</strong> acumulados ·{" "}
+              <strong>{stats.totalTips ?? 0}</strong> {(stats.totalTips ?? 0) === 1 ? "apoyo" : "apoyos"} ·{" "}
+              <strong>{stats.uniqueSupporters ?? 0}</strong> {(stats.uniqueSupporters ?? 0) === 1 ? "persona" : "personas"}
+            </p>
+          )}
           {ownProfile ? <p>No puedes enviarte apoyo a ti mismo.</p> : <button type="button" className="k-button k-button-primary" onClick={() => setOpen(true)}>Elegir apoyo simbólico</button>}
           <SupportDialog open={open} creator={creator} onClose={() => setOpen(false)} onSuccess={() => query.refetch()} />
         </div> : <p role="status">Creador no encontrado.</p>

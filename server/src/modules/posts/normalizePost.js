@@ -1,5 +1,32 @@
 const REACTION_TYPES = ["like", "love", "laugh", "wow", "sad", "angry"];
 
+function hasMeaningfulEdit(edit) {
+  if (!edit || typeof edit !== "object") return false;
+  if (edit.filtro?.id || edit.medida) return true;
+  if (Number(edit.corte?.inicio) > 0 || Number(edit.corte?.fin) > 0 || edit.corte?.silenciar) {
+    return true;
+  }
+  if (Array.isArray(edit.clips) && edit.clips.length > 0) return true;
+  if (edit.voz?.url) return true;
+  if (typeof edit.texto?.contenido === "string" && edit.texto.contenido.trim()) return true;
+  if (Array.isArray(edit.textos) && edit.textos.length > 0) return true;
+  const aj = edit.ajustes;
+  if (
+    aj &&
+    (
+      (aj.brillo !== undefined && aj.brillo !== 1) ||
+      (aj.contraste !== undefined && aj.contraste !== 1) ||
+      (aj.saturacion !== undefined && aj.saturacion !== 1) ||
+      (aj.calidez !== undefined && aj.calidez !== 0) ||
+      (aj.vineta !== undefined && aj.vineta !== 0) ||
+      (aj.grano !== undefined && aj.grano !== 0)
+    )
+  ) {
+    return true;
+  }
+  return false;
+}
+
 function getReactionEntries(post) {
   const entries = [];
   const users = new Set();
@@ -206,7 +233,7 @@ function normalizePost(post, currentUserId) {
     // La música y la receta del estudio viajan con el medio: sin esto el
     // cliente edita, publica, y al recargar el trabajo desaparece.
     music: post.media.music?.trackId || post.media.music?.url ? post.media.music : null,
-    edit: post.media.edit?.filtro?.id || post.media.edit?.medida ? post.media.edit : null
+    edit: post.media.edit?.filtro?.id || hasMeaningfulEdit(post.media.edit) ? post.media.edit : null
   } : { url: "", type: "", mimeType: "", size: 0, alt: "", variants: [], subtitles: [], processingStatus: "ready", duration: 0, trim: { start: 0, end: 0, muted: false }, music: null, edit: null };
 
   return {

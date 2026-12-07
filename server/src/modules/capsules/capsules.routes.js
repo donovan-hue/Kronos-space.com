@@ -223,15 +223,21 @@ async function openDueCapsules(io) {
 
 router.get("/", auth, requireUser, async (req, res) => {
   try {
-    const capsules = await Capsule.find({
+    const rawCapsules = await Capsule.find({
       $or: [{ owner: req.user.id }, { "contributors.user": req.user.id }]
     })
       .sort({ opensAt: 1 })
       .populate("owner", AUTHOR_FIELDS)
+      .populate("contributors.user", AUTHOR_FIELDS)
+      .populate("messages.author", AUTHOR_FIELDS)
       .lean();
-    return res.json({
-      capsules: capsules.map((capsule) => normalizeCapsule(capsule, req.user.id))
-    });
+    const io = req.app?.get?.("io");
+    const capsules = [];
+    for (const item of rawCapsules) {
+      const opened = await openIfDue(item, io);
+      capsules.push(normalizeCapsule(withDecryptedMessages(opened), req.user.id));
+    }
+    return res.json({ capsules });
   } catch (error) {
     console.error("LIST_CAPSULES_ERROR:", error);
     return res.status(500).json({ error: "Error obteniendo tus cápsulas" });

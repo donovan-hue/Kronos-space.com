@@ -62,6 +62,19 @@ export default defineConfig(({ mode }) => {
         next();
       });
     }
+  }] : []), ...(mode === "nuevo-diseno" ? [{
+    // Vista previa del «Nuevo diseño»: la raíz abre el laboratorio, no la app actual.
+    name: "nuevo-diseno-entry",
+    configureServer(server) {
+      server.middlewares.use((request, response, next) => {
+        if (request.url?.split("?")[0] === "/") {
+          response.writeHead(302, { Location: "/design-preview/nuevo", "Cache-Control": "no-store" });
+          response.end();
+          return;
+        }
+        next();
+      });
+    }
   }] : [])],
   resolve: {
     alias: {

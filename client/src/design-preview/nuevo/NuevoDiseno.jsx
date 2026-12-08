@@ -19,12 +19,12 @@ import "./nuevo.css";
 
 /** Mosaicos de fusión: cada uno agrupa funciones afines. */
 export const FUSIONES = [
-  { id: "feed", rotulo: "Feed", tono: "coral", emojis: [NAV_EMOJIS.home, NAV_EMOJIS.pulse, NAV_EMOJIS.vertical], destino: "/home" },
-  { id: "chat", rotulo: "Chat", tono: "cielo", emojis: [NAV_EMOJIS.messages, NAV_EMOJIS.groups, NAV_EMOJIS.circles], destino: "/messages" },
-  { id: "descubrir", rotulo: "Descubrir", tono: "menta", emojis: [NAV_EMOJIS.explore, NAV_EMOJIS.live], destino: "/explore" },
-  { id: "ia", rotulo: "Kairos IA", tono: "violeta", emojis: ["✨", "🖼️", "🎥", "📝", "🎙️"], destino: "/kairos" },
-  { id: "tu", rotulo: "Tú", tono: "sol", emojis: [NAV_EMOJIS.profile, NAV_EMOJIS.saved, NAV_EMOJIS.capsules, NAV_EMOJIS.analytics], destino: "/profile" },
-  { id: "control", rotulo: "Control", tono: "coral", emojis: [NAV_EMOJIS.settings, NAV_EMOJIS.moderation, NAV_EMOJIS.notifications], destino: "/settings" }
+  { id: "feed", rotulo: "Feed", tono: "terra", emojis: [NAV_EMOJIS.home, NAV_EMOJIS.pulse, NAV_EMOJIS.vertical], destino: "/home" },
+  { id: "chat", rotulo: "Chat", tono: "acero", emojis: [NAV_EMOJIS.messages, NAV_EMOJIS.groups, NAV_EMOJIS.circles], destino: "/messages" },
+  { id: "descubrir", rotulo: "Descubrir", tono: "salvia", emojis: [NAV_EMOJIS.explore, NAV_EMOJIS.live], destino: "/explore" },
+  { id: "ia", rotulo: "Kairos IA", tono: "ciruela", emojis: ["✨", "🖼️", "🎥", "📝", "🎙️"], destino: "/kairos" },
+  { id: "tu", rotulo: "Tú", tono: "ocre", emojis: [NAV_EMOJIS.profile, NAV_EMOJIS.saved, NAV_EMOJIS.capsules, NAV_EMOJIS.analytics], destino: "/profile" },
+  { id: "control", rotulo: "Control", tono: "terra", emojis: [NAV_EMOJIS.settings, NAV_EMOJIS.moderation, NAV_EMOJIS.notifications], destino: "/settings" }
 ];
 
 /** Barra inferior: cinco destinos, el centro es la acción de crear. */
@@ -86,7 +86,7 @@ const PUBLICACIONES = [
     autor: "Ana",
     avatar: "🌈",
     hace: "2 h",
-    tono: "coral",
+    tono: "terra",
     mosaico: ["🎨", "🖌️", "✨"],
     texto: "Paleta nueva 🎨",
     etiquetas: ["#diseño"],
@@ -100,7 +100,7 @@ const PUBLICACIONES = [
     autor: "Luis",
     avatar: "🦊",
     hace: "5 h",
-    tono: "menta",
+    tono: "salvia",
     mosaico: ["🎬", "🎙️", "🔴"],
     texto: "Directo hoy 🔴",
     etiquetas: ["#vivo"],
@@ -282,7 +282,7 @@ export default function NuevoDiseno() {
 
           <section className="nv-componer" aria-label="Crear">
             <div className="nv-componer-fila">
-              <span className="nv-avatar nv-tono-sol" aria-hidden="true">🙂</span>
+              <span className="nv-avatar nv-tono-ocre" aria-hidden="true">🙂</span>
               <button
                 type="button"
                 className="nv-componer-caja"
@@ -322,7 +322,7 @@ export default function NuevoDiseno() {
             <ul className="nv-lista">
               {SUGERENCIAS.map((s) => (
                 <li key={s.id}>
-                  <span className="nv-avatar nv-tono-cielo" aria-hidden="true">{s.avatar}</span>
+                  <span className="nv-avatar nv-tono-acero" aria-hidden="true">{s.avatar}</span>
                   <strong>{s.nombre}</strong>
                   <button
                     type="button"

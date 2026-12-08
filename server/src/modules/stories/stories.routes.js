@@ -255,6 +255,9 @@ function normalizeStory(story, viewerId = "") {
       alt: story.media?.alt || ""
     },
     caption: story.caption || "",
+    reactions: summarizeReactions(story.reactions, viewer),
+    commentsCount: Array.isArray(story.comments) ? story.comments.length : 0,
+    interactions: story.interactions || "everyone",
     // Stickers y música (bloque 1.3). De una encuesta se devuelve el conteo y
     // qué opción votó quien mira, nunca quiénes votaron.
     stickers: (Array.isArray(story.stickers) ? story.stickers : []).map((sticker) => ({
@@ -804,6 +807,142 @@ router.get("/:storyId/replies", auth, requireUser, async (req, res) => {
   } catch (error) {
     console.error("STORY_REPLIES_ERROR:", error);
     return res.status(500).json({ error: "Error obteniendo las respuestas" });
+  }
+});
+
+// ---------- Reacciones y comentarios (historias) ----------
+
+function summarizeReactions(list, viewerId) {
+  const counts = {};
+  let mine = null;
+  for (const reaction of Array.isArray(list) ? list : []) {
+    counts[reaction.emoji] = (counts[reaction.emoji] || 0) + 1;
+    if (String(reaction.user) === String(viewerId)) mine = reaction.emoji;
+  }
+  // Nunca se expone quién reaccionó: solo conteos y la reacción de quien mira.
+  return { counts, mine };
+}
+
+async function canInteractWithStory(story, viewerId) {
+  if (isAuthor(story, viewerId)) return true;
+  const mode = story.interactions || "everyone";
+  if (mode === "none") return false;
+  if (mode === "everyone") return true;
+  // "friends": quien mira debe seguir al autor.
+  const viewerDoc = await User.findById(viewerId).select("following").lean();
+  const following = (viewerDoc?.following || []).map(String);
+  return following.includes(String(story.author?._id || story.author));
+}
+
+function extractMentions(text) {
+  const found = text.match(/@[a-zA-Z0-9_.]{1,30}/g) || [];
+  return [...new Set(found.map((tag) => tag.slice(1).toLowerCase()))];
+}
+
+router.post("/:storyId/react", auth, requireUser, async (req, res) => {
+  try {
+    const found = await getVisibleStory(req.params.storyId, req.user.id);
+    if (found.error) return res.status(found.error).json({ error: found.message });
+    if (!(await canInteractWithStory(found.story, req.user.id))) {
+      return res.status(403).json({ error: "No puedes reaccionar a esta historia" });
+    }
+    const viewer = viewerObjectId(req.user.id);
+    if (!viewer) return res.status(401).json({ error: "Usuario autenticado inválido" });
+    const emoji = typeof req.body?.emoji === "string" ? req.body.emoji : "";
+    if (emoji && !Story.STORY_REACTION_EMOJIS.includes(emoji)) {
+      return res.status(400).json({ error: "Reacción no válida" });
+    }
+
+    const previous = (found.story.reactions || []).find((r) => String(r.user) === String(viewer));
+    await Story.updateOne({ _id: found.story._id }, { $pull: { reactions: { user: viewer } } });
+    // Tocar la misma reacción otra vez la quita.
+    if (emoji && !(previous && previous.emoji === emoji)) {
+      await Story.updateOne(
+        { _id: found.story._id },
+        { $push: { reactions: { user: viewer, emoji, createdAt: new Date() } } }
+      );
+    }
+    const fresh = await Story.findById(found.story._id).select("reactions").lean();
+    return res.json({ reactions: summarizeReactions(fresh?.reactions, req.user.id) });
+  } catch (error) {
+    console.error("REACT_STORY_ERROR:", error);
+    return res.status(500).json({ error: "Error guardando la reacción" });
+  }
+});
+
+router.post("/:storyId/comment", auth, requireUser, async (req, res) => {
+  try {
+    const found = await getVisibleStory(req.params.storyId, req.user.id);
+    if (found.error) return res.status(found.error).json({ error: found.message });
+    if (!(await canInteractWithStory(found.story, req.user.id))) {
+      return res.status(403).json({ error: "No puedes comentar esta historia" });
+    }
+    const viewer = viewerObjectId(req.user.id);
+    if (!viewer) return res.status(401).json({ error: "Usuario autenticado inválido" });
+    const text = typeof req.body?.text === "string" ? req.body.text.trim() : "";
+    if (!text) return res.status(400).json({ error: "El comentario está vacío" });
+    if (text.length > Story.MAX_COMMENT_LENGTH) {
+      return res.status(400).json({ error: `El comentario no puede superar ${Story.MAX_COMMENT_LENGTH} caracteres` });
+    }
+
+    const updated = await Story.updateOne(
+      {
+        _id: found.story._id,
+        $expr: { $lt: [{ $size: { $ifNull: ["$comments", []] } }, Story.MAX_COMMENTS] }
+      },
+      { $push: { comments: { user: viewer, text, mentions: extractMentions(text), createdAt: new Date() } } }
+    );
+    if (!updated.modifiedCount) {
+      return res.status(409).json({ error: "La historia alcanzó el límite de comentarios" });
+    }
+    return res.status(201).json({ ok: true });
+  } catch (error) {
+    console.error("COMMENT_STORY_ERROR:", error);
+    return res.status(500).json({ error: "Error guardando el comentario" });
+  }
+});
+
+router.get("/:storyId/comments", auth, requireUser, async (req, res) => {
+  try {
+    const found = await getVisibleStory(req.params.storyId, req.user.id);
+    if (found.error) return res.status(found.error).json({ error: found.message });
+    const raw = (found.story.comments || []).slice(-100);
+    const ids = [...new Set(raw.map((c) => String(c.user)))];
+    const users = await User.find({ _id: { $in: ids } }).select("username displayName").lean();
+    const byId = new Map(users.map((u) => [String(u._id), u]));
+    return res.json({
+      comments: raw.map((c) => {
+        const u = byId.get(String(c.user)) || {};
+        return {
+          text: c.text,
+          mentions: c.mentions || [],
+          createdAt: c.createdAt,
+          author: { _id: String(c.user), username: u.username || "", displayName: u.displayName || "" }
+        };
+      })
+    });
+  } catch (error) {
+    console.error("LIST_STORY_COMMENTS_ERROR:", error);
+    return res.status(500).json({ error: "Error obteniendo los comentarios" });
+  }
+});
+
+router.patch("/:storyId/interactions", auth, requireUser, async (req, res) => {
+  try {
+    const found = await getVisibleStory(req.params.storyId, req.user.id);
+    if (found.error) return res.status(found.error).json({ error: found.message });
+    if (!isAuthor(found.story, req.user.id)) {
+      return res.status(403).json({ error: "Solo el autor puede cambiar esto" });
+    }
+    const type = typeof req.body?.type === "string" ? req.body.type : "";
+    if (!Story.STORY_INTERACTION_TYPES.includes(type)) {
+      return res.status(400).json({ error: "Opción no válida" });
+    }
+    await Story.updateOne({ _id: found.story._id }, { $set: { interactions: type } });
+    return res.json({ interactions: type });
+  } catch (error) {
+    console.error("INTERACTIONS_STORY_ERROR:", error);
+    return res.status(500).json({ error: "Error guardando la opción" });
   }
 });
 

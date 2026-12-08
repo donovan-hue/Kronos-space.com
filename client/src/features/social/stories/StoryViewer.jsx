@@ -8,8 +8,19 @@ import {
   getStoryReplies,
   getStoryViewers,
   markStoryViewed,
-  replyToStory
+  replyToStory,
+  reactToStory,
+  commentOnStory,
+  getStoryComments,
+  setStoryInteractions
 } from "../../../services/storiesService";
+
+const STORY_REACTION_EMOJIS = ["👍", "❤️", "💋", "🔥", "😈", "😱", "🤤", "🤣", "🤬", "👻", "👽"];
+const STORY_INTERACTION_OPTIONS = [
+  ["friends", "Tus amigos"],
+  ["everyone", "Todo el mundo"],
+  ["none", "Nadie"]
+];
 import { loadVideoMuted, saveVideoMuted } from "../../../services/videoPrefs";
 import Spinner from "../../../components/ui/Spinner";
 import StoryOverlays from "./StoryOverlays";
@@ -62,6 +73,7 @@ export default function StoryViewer({ groups, startGroupIndex = 0, startStoryInd
   const [replyState, setReplyState] = useState({ sending: false, error: "", sent: false });
   const [panel, setPanel] = useState({ open: false, loading: false, replies: [], viewers: [], error: "" });
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [social, setSocial] = useState({ storyId: "", counts: null, mine: null, interactions: "", showComments: false, comments: null, commentText: "", busy: false, error: "", note: "" });
   const [deleting, setDeleting] = useState(false);
   const videoRef = useRef(null);
 
@@ -157,6 +169,76 @@ export default function StoryViewer({ groups, startGroupIndex = 0, startStoryInd
       saveVideoMuted(!current);
       return !current;
     });
+  }
+
+  // Estado de reacciones/comentarios de la historia que se está viendo.
+  const socialFor = story && social.storyId === story._id ? social : null;
+  const reactCounts = socialFor?.counts || story?.reactions?.counts || {};
+  const myReaction = socialFor ? socialFor.mine : story?.reactions?.mine || null;
+
+  async function react(emoji) {
+    if (!story || social.busy) return;
+    setSocial((c) => ({ ...c, storyId: story._id, busy: true, error: "" }));
+    try {
+      const data = await reactToStory(story._id, emoji);
+      setSocial((c) => ({ ...c, storyId: story._id, busy: false, counts: data.reactions.counts, mine: data.reactions.mine }));
+    } catch (error) {
+      setSocial((c) => ({ ...c, storyId: story._id, busy: false, error: error?.response?.data?.error || "No se pudo reaccionar." }));
+    }
+  }
+
+  async function toggleComments() {
+    if (!story) return;
+    const open = !(socialFor?.showComments);
+    setSocial((c) => ({ ...c, storyId: story._id, showComments: open, error: "" }));
+    if (!open) return;
+    try {
+      const list = await getStoryComments(story._id);
+      setSocial((c) => ({ ...c, storyId: story._id, comments: list }));
+    } catch (error) {
+      setSocial((c) => ({ ...c, storyId: story._id, error: error?.response?.data?.error || "No se pudieron cargar los comentarios." }));
+    }
+  }
+
+  async function sendComment(event) {
+    event.preventDefault();
+    const text = (socialFor?.commentText || "").trim();
+    if (!story || !text || social.busy) return;
+    setSocial((c) => ({ ...c, storyId: story._id, busy: true, error: "" }));
+    try {
+      await commentOnStory(story._id, text);
+      const list = await getStoryComments(story._id);
+      setSocial((c) => ({ ...c, storyId: story._id, busy: false, commentText: "", comments: list }));
+    } catch (error) {
+      setSocial((c) => ({ ...c, storyId: story._id, busy: false, error: error?.response?.data?.error || "No se pudo enviar el comentario." }));
+    }
+  }
+
+  async function shareStory() {
+    if (!story) return;
+    const url = window.location.href;
+    const text = `Mira la historia de @${group.author.username} en Kronos`;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: "Kronos", text, url });
+      } else {
+        await navigator.clipboard.writeText(url);
+        setSocial((c) => ({ ...c, storyId: story._id, note: "Enlace copiado" }));
+      }
+    } catch {
+      // El usuario canceló el menú de compartir: no es un error.
+    }
+  }
+
+  async function changeInteractions(type) {
+    if (!story) return;
+    setSocial((c) => ({ ...c, storyId: story._id, error: "" }));
+    try {
+      const data = await setStoryInteractions(story._id, type);
+      setSocial((c) => ({ ...c, storyId: story._id, interactions: data.interactions, note: "Opción guardada" }));
+    } catch (error) {
+      setSocial((c) => ({ ...c, storyId: story._id, error: error?.response?.data?.error || "No se pudo guardar la opción." }));
+    }
   }
 
   async function sendReply(event) {
@@ -319,6 +401,60 @@ export default function StoryViewer({ groups, startGroupIndex = 0, startStoryInd
         </div>
 
         <footer className="k-story-footer">
+          {!story.mine && (
+            <div className="k-story-social">
+              <div className="k-story-reactions" role="group" aria-label="Reaccionar">
+                {STORY_REACTION_EMOJIS.map((emoji) => (
+                  <button
+                    key={emoji}
+                    type="button"
+                    className={`k-story-react${myReaction === emoji ? " is-on" : ""}`}
+                    onClick={() => react(emoji)}
+                    disabled={social.busy}
+                    aria-pressed={myReaction === emoji}
+                    aria-label={`Reaccionar con ${emoji}`}
+                  >
+                    <span>{emoji}</span>
+                    {reactCounts[emoji] ? <small>{reactCounts[emoji]}</small> : null}
+                  </button>
+                ))}
+              </div>
+              <div className="k-story-social-actions">
+                <button type="button" className="k-button k-button-ghost" onClick={toggleComments}>
+                  💬 Comentarios{story.commentsCount ? ` · ${story.commentsCount}` : ""}
+                </button>
+                <button type="button" className="k-button k-button-ghost" onClick={shareStory}>
+                  ↗ Compartir
+                </button>
+              </div>
+              {socialFor?.showComments && (
+                <div className="k-story-comments">
+                  {(socialFor.comments || []).length === 0 && <p className="k-muted">Aún no hay comentarios.</p>}
+                  {(socialFor.comments || []).map((comment, index) => (
+                    <p key={index} className="k-story-comment">
+                      <strong>@{comment.author.username || "usuario"}</strong> {comment.text}
+                    </p>
+                  ))}
+                  <form className="k-story-reply" onSubmit={sendComment}>
+                    <label className="k-sr-only" htmlFor="k-story-comment-input">Comentar</label>
+                    <input
+                      id="k-story-comment-input"
+                      value={socialFor.commentText}
+                      onChange={(event) => setSocial((c) => ({ ...c, storyId: story._id, commentText: event.target.value }))}
+                      placeholder="Comenta… usa @usuario para mencionar"
+                      maxLength={500}
+                      disabled={social.busy}
+                    />
+                    <button className="k-button k-button-primary" type="submit" disabled={social.busy || !socialFor.commentText.trim()}>
+                      Enviar
+                    </button>
+                  </form>
+                </div>
+              )}
+              {socialFor?.error && <p className="k-story-error" role="alert">{socialFor.error}</p>}
+              {socialFor?.note && <p className="k-story-sent" role="status">{socialFor.note}</p>}
+            </div>
+          )}
           {story.mine ? (
             <div className="k-story-own-actions">
               <button type="button" className="k-button k-button-ghost" onClick={openPanel}>
@@ -338,6 +474,18 @@ export default function StoryViewer({ groups, startGroupIndex = 0, startStoryInd
                   <Trash2 size={18} />
                 </button>
               )}
+              <label className="k-story-interactions-field">
+                <span className="k-sr-only">Quién puede reaccionar y comentar</span>
+                <select
+                  value={socialFor?.interactions || story.interactions || "everyone"}
+                  onChange={(event) => changeInteractions(event.target.value)}
+                  aria-label="Quién puede reaccionar y comentar"
+                >
+                  {STORY_INTERACTION_OPTIONS.map(([value, label]) => (
+                    <option key={value} value={value}>{label}</option>
+                  ))}
+                </select>
+              </label>
               <small className="k-muted k-story-ttl">{hoursLeft(story.expiresAt)}</small>
             </div>
           ) : (

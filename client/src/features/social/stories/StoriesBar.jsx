@@ -14,6 +14,17 @@ import StoryCreator from "./StoryCreator";
  * de quienes sigues con anillo si hay historias sin ver. Sin estado
  * simulado: sin sesión o sin historias solo se muestra el botón propio.
  */
+function BubbleContent({ group, fallback }) {
+  const stories = group?.stories || [];
+  const media = stories.length ? stories[stories.length - 1].media : null;
+  if (media?.url && media.type === "video") {
+    return <video src={mediaUrl(media.url)} muted playsInline preload="metadata" aria-hidden="true" />;
+  }
+  if (media?.url) return <img src={mediaUrl(media.url)} alt="" />;
+  if (group?.author?.avatar) return <img src={mediaUrl(group.author.avatar)} alt="" />;
+  return fallback;
+}
+
 export default function StoriesBar() {
   const meId = useMemo(() => {
     const user = getUser();
@@ -67,11 +78,7 @@ export default function StoriesBar() {
     <section className="k-stories-bar" aria-label="Historias">
       <button type="button" className="k-story-tile" onClick={openOwn} aria-label={ownGroup ? "Tu historia" : "Crear historia"}>
         <span className={`k-story-ring ${ownGroup?.hasUnseen ? "is-unseen" : "is-seen"}`}>
-          {ownGroup?.author?.avatar ? (
-            <img src={mediaUrl(ownGroup.author.avatar)} alt="" />
-          ) : (
-            <span className="k-story-ring-fallback" aria-hidden="true">Tú</span>
-          )}
+          <BubbleContent group={ownGroup} fallback={<span className="k-story-ring-fallback" aria-hidden="true">Tú</span>} />
           {!ownGroup && (
             <span className="k-story-ring-plus" aria-hidden="true">
               <Plus size={14} />
@@ -90,13 +97,11 @@ export default function StoriesBar() {
           aria-label={`Historias de ${group.author?.displayName || group.author?.username}`}
         >
           <span className={`k-story-ring ${group.hasUnseen ? "is-unseen" : "is-seen"}`}>
-            {group.author?.avatar ? (
-              <img src={mediaUrl(group.author.avatar)} alt="" />
-            ) : (
+            <BubbleContent group={group} fallback={
               <span className="k-story-ring-fallback" aria-hidden="true">
                 {(group.author?.displayName || group.author?.username || "?").slice(0, 1).toUpperCase()}
               </span>
-            )}
+            } />
           </span>
           <small>{group.author?.username || "…"}</small>
         </button>

@@ -59,7 +59,6 @@ export default function SocialPage() {
   const [hiding, setHiding] = useState("");
   const [reportTarget, setReportTarget] = useState(null);
   const [moderationNote, setModerationNote] = useState("");
-  const [feedSetup, setFeedSetup] = useState(false);
   const [hasInterests, setHasInterests] = useState(true);
 
   useEffect(() => {
@@ -73,7 +72,6 @@ export default function SocialPage() {
       .then((profile) => {
         const interests = profile?.preferences?.feed?.interests;
         setHasInterests(Array.isArray(interests) && interests.length > 0);
-        if (!Array.isArray(interests) || interests.length === 0) setFeedSetup(true);
       })
       .catch(() => {});
     return undefined;
@@ -364,18 +362,6 @@ export default function SocialPage() {
         )}
       </div>
 
-      {feedSetup && (
-        <aside className="k-feed-setup" aria-label="Configura tus intereses">
-          <div>
-            <strong>Haz tu feed más tuyo.</strong>
-            <p>Elige intereses para recibir recomendaciones explicadas, sin perder el control de lo que ves.</p>
-          </div>
-          <div className="k-inline-actions">
-            <Link className="k-button k-button-primary" to="/settings">Configurar feed</Link>
-            <button type="button" className="k-button k-button-ghost" onClick={() => setFeedSetup(false)}>Ahora no</button>
-          </div>
-        </aside>
-      )}
 
       {error && (
         <div className="k-state k-state-error k-feed-error" role="alert">

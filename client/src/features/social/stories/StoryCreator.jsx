@@ -18,8 +18,8 @@ const STICKER_TIPOS = [
 ];
 
 const AUDIENCE_OPTIONS = [
-  ["public", "Pública · cualquiera que te siga"],
-  ["followers", "Seguidores"],
+  ["public", "Todo el mundo"],
+  ["followers", "Tus amigos"],
   ["circle", "Círculo"]
 ];
 

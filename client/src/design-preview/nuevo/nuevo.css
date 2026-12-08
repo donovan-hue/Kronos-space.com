@@ -33,15 +33,45 @@
 
     box-sizing: border-box;
     min-height: 100vh;
-    /* Negro profundo con la textura de fondo y un velo para la lectura. */
+    isolation: isolate;
+    /* Negro profundo: textura de circuitos encima de la textura base y un velo
+       para la lectura. */
     background:
-      linear-gradient(rgb(0 0 0 / 0.5), rgb(0 0 0 / 0.72)),
+      linear-gradient(rgb(0 0 0 / 0.45), rgb(0 0 0 / 0.7)),
+      url("./circuito.svg") 0 0 / 400px 400px repeat,
       url("./textura-negra.png") center / cover fixed,
       var(--nv-paper);
     color: var(--nv-ink);
     font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     font-size: 15px;
     line-height: 1.4;
+  }
+
+  /* Capa tecnológica: un barrido de luz rosa que baja lento y líneas de
+     escaneo finas. Van debajo del contenido (z-index -1 dentro de isolate). */
+  .nv-root::before,
+  .nv-root::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+  }
+
+  .nv-root::before {
+    background: linear-gradient(180deg, transparent 0%, rgb(255 79 216 / 0.07) 50%, transparent 100%) 0 -100% / 100% 35% no-repeat;
+    animation: nv-barrido 9s linear infinite;
+  }
+
+  .nv-root::after {
+    background: repeating-linear-gradient(0deg, rgb(0 0 0 / 0.28) 0 1px, transparent 1px 3px);
+    opacity: 0.5;
+  }
+
+  @keyframes nv-barrido {
+    to {
+      background-position: 0 200%;
+    }
   }
 
   /* Dos brillos posibles: rosa fosforescente (por defecto) o plata cromada. */
@@ -863,7 +893,8 @@
   @media (prefers-reduced-motion: reduce) {
     .nv-root *,
     .nv-root *::before,
-    .nv-root *::after {
+    .nv-root *::after,
+    .nv-root::before {
       animation: none;
       transition: none;
     }

@@ -1,15 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { ImagePlus, Plus, RefreshCw, Sparkles } from "lucide-react";
+import { ImagePlus, Plus, Sparkles } from "lucide-react";
 import { getUser } from "../../services/authStorage";
 import { getMe } from "../../services/usersService";
 import useFeed from "./hooks/useFeed";
-import FeedModeSwitch, { readStoredFeedMode, storeFeedMode } from "./components/FeedModeSwitch";
+import { readStoredFeedMode } from "./components/FeedModeSwitch";
 import { createComment, deleteComment, deletePost, likePost, reactToPost, remixPost, toggleSave, updatePost } from "../../services/postsService";
 import { optimisticReaction, reactionFromResponse } from "./reactions";
 import { blockUser, hidePost, muteUser } from "../../services/moderationService";
 import ReportDialog from "../moderation/ReportDialog";
-import CreatePost from "./CreatePost";
 import PostCard from "./components/PostCard";
 import StoriesBar from "./stories/StoriesBar";
 import { publicAppUrl } from "../../services/publicUrl";
@@ -44,7 +43,7 @@ export default function SocialPage() {
   // Modo del feed: `latest | following | interests`. Se elige aquí mismo y se
   // recuerda en el navegador; el servidor lo aplica a la consulta sin tocar la
   // preferencia guardada (esa se edita en Ajustes).
-  const [feedMode, setFeedMode] = useState(() => readStoredFeedMode());
+  const [feedMode] = useState(() => readStoredFeedMode());
   const { posts, setPosts, hasMore, loading, loadingMore, error, setError, refresh, loadMore, prependPost } = useFeed({ limit: 20, mode: feedMode });
 
   const [liking, setLiking] = useState("");
@@ -59,7 +58,7 @@ export default function SocialPage() {
   const [hiding, setHiding] = useState("");
   const [reportTarget, setReportTarget] = useState(null);
   const [moderationNote, setModerationNote] = useState("");
-  const [hasInterests, setHasInterests] = useState(true);
+  const [, setHasInterests] = useState(true);
 
   useEffect(() => {
     // Promise.resolve envuelve una respuesta que ya es promesa y también una
@@ -76,12 +75,6 @@ export default function SocialPage() {
       .catch(() => {});
     return undefined;
   }, []);
-
-  function changeFeedMode(next) {
-    if (next === feedMode) return;
-    setFeedMode(next);
-    storeFeedMode(next);
-  }
 
   function setCommentDraft(id, value) {
     setCommentText((items) => ({ ...items, [id]: value }));
@@ -317,23 +310,8 @@ export default function SocialPage() {
 
   return (
     <section className="page k-feed-page">
-      <header className="k-feed-topline k-feed-topline-redesigned">
-        <div>
-          <p className="k-eyebrow">TU ESPACIO</p>
-          <h1 className="k-feed-title">Inicio</h1>
-        </div>
+      <header className="k-feed-topline k-feed-topline-redesigned k-feed-topline-plus">
         <div className="k-feed-head-actions">
-          <button
-            className="k-feed-icon-button"
-            type="button"
-            onClick={handleRefresh}
-            disabled={refreshing}
-            aria-label={refreshing ? "Actualizando publicaciones" : "Actualizar publicaciones"}
-            aria-busy={refreshing}
-            title={refreshing ? "Actualizando" : "Actualizar"}
-          >
-            <RefreshCw size={17} />
-          </button>
           <details ref={createMenu} className="k-create-menu" onClick={event => { if (event.target.closest("a")) createMenu.current.open = false; }}>
             <summary aria-label="Crear contenido"><Plus size={21} /></summary>
             <div>
@@ -347,20 +325,6 @@ export default function SocialPage() {
 
       <StoriesBar />
 
-      <div className="k-feed-toolbar">
-        <FeedModeSwitch mode={feedMode} onChange={changeFeedMode} disabled={loading} />
-        {feedMode === "interests" && !hasInterests && (
-          <p className="k-muted k-feed-mode-note">
-            Todavía no elegiste intereses: este orden mostrará lo más reciente.{" "}
-            <Link to="/settings">Elegir intereses</Link>
-          </p>
-        )}
-        {feedMode === "following" && posts.length === 0 && !loading && (
-          <p className="k-muted k-feed-mode-note">
-            Aún no sigues a nadie. <Link to="/explore">Encontrar personas</Link>
-          </p>
-        )}
-      </div>
 
 
       {error && (
@@ -389,7 +353,6 @@ export default function SocialPage() {
         onClose={() => setReportTarget(null)}
       />
 
-      <CreatePost compact onCreated={prependPost} />
 
       <div className="k-feed-list" aria-label="Publicaciones del inicio">
         {posts.length === 0 ? (

@@ -5,6 +5,7 @@ const mongoose = require("mongoose");
 const { chat, MAX_CHAT_MESSAGE_LENGTH, MAX_HISTORY_ITEMS, MAX_HISTORY_ITEM_LENGTH, MAX_HISTORY_LENGTH } = require("../services/chat.service");
 const ChatConversation = require("../ChatConversation");
 const { recordUsage, monthlyUsage } = require("../aiUsage.service");
+const { normalizePlan } = require("../../../config/aiPlans");
 const { isFeatureEnabled } = require("../../../config/featureFlags");
 
 const isAiComposerEnabled = () => isFeatureEnabled("aiComposer");
@@ -774,9 +775,14 @@ router.delete("/chat/conversations/:id", auth, requireUser, async (req, res) => 
  */
 router.get("/usage", auth, requireUser, async (req, res) => {
   try {
-    const capabilities = await monthlyUsage(req.user.id);
+    // La cuota que se muestra es la del plan del usuario (Paso 3), no una
+    // cifra global: el plan sale de la base, nunca del cliente.
+    const usuario = await User.findById(req.user.id).select("plan").lean();
+    const plan = normalizePlan(usuario?.plan);
+    const capabilities = await monthlyUsage(req.user.id, { plan });
     return res.json({
       desde: new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1)).toISOString(),
+      plan,
       capacidades: capabilities
     });
   } catch (error) {

@@ -6361,6 +6361,8 @@ video.k-post-media-item {
   cursor: pointer;
   padding: 0;
   min-width: 64px;
+  background: transparent;
+  border: 0;
 }
 
 .k-story-tile small {
@@ -6379,10 +6381,10 @@ video.k-post-media-item {
   width: 58px;
   height: 58px;
   border-radius: 50%;
-  padding: 3px;
+  padding: 5px;
 }
 
-.k-story-ring img, .k-story-ring-fallback {
+.k-story-ring img, .k-story-ring video, .k-story-ring-fallback {
   width: 100%;
   height: 100%;
   border-radius: 50%;
@@ -9527,7 +9529,7 @@ input::placeholder, textarea::placeholder {
   color: #dcdcdc;
 }
 
-.k-story-tile, .k-story-panel, .k-story-stage, .k-story-creator-card {
+.k-story-panel, .k-story-stage, .k-story-creator-card {
   background: var(--panel);
   border: 1px solid var(--line);
 }
@@ -12443,4 +12445,92 @@ a.k-media-tile {
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+/* Burbujas de historias: foto o video recortado en círculo */
+.k-story-ring { overflow: hidden; }
+.k-story-ring > img, .k-story-ring > video {
+  position: absolute;
+  inset: 5px;
+  width: calc(100% - 10px);
+  height: calc(100% - 10px);
+  max-width: none;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+/* Burbujas de historias: aro blanco fino, sin relleno, foto a sangre */
+.k-story-ring {
+  width: 64px;
+  height: 64px;
+  padding: 0;
+  background: transparent;
+  border: 2.5px solid #fff;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+.k-story-ring > img, .k-story-ring > video {
+  top: 0; left: 0; inset: auto;
+  width: 100%;
+  height: 100%;
+}
+
+/* Reacciones, comentarios y compartir en historias */
+.k-story-social { display: grid; gap: 10px; }
+.k-story-reactions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.k-story-react {
+  display: inline-flex; align-items: center; gap: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.35); border-radius: 999px;
+  background: transparent; color: inherit; padding: 6px 10px; font-size: 1.1rem; cursor: pointer;
+}
+.k-story-react small { font-size: 0.75rem; }
+.k-story-react.is-on { border-color: #fff; background: rgba(255, 255, 255, 0.18); }
+.k-story-social-actions { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.k-story-comments { display: grid; gap: 6px; max-height: 30vh; overflow-y: auto; }
+.k-story-comment { margin: 0; font-size: 0.9rem; }
+.k-story-interactions-field select { border-radius: 999px; padding: 4px 10px; }
+
+/* Feed: medios de la publicación en formato 9:16 */
+.k-post .k-post-media:not(.k-post-media-compact) .k-post-media-frame {
+  aspect-ratio: 9 / 16;
+  max-width: 360px;
+  margin: 0 auto;
+  overflow: hidden;
+}
+.k-post .k-post-media:not(.k-post-media-compact) .k-post-media-item {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+}
+
+/* Inicio: el "+" va a la derecha en la fila del título y las historias suben */
+.k-feed-topline-redesigned.k-feed-topline-plus {
+  justify-content: flex-end;
+  min-height: 0;
+  margin-bottom: 0;
+  padding: 0;
+}
+.k-feed-topline-redesigned.k-feed-topline-plus .k-feed-head-actions {
+  margin-left: auto;
+}
+
+/* Inicio: el "+" queda arriba a la derecha y las historias suben a esa línea */
+.k-feed-topline-redesigned.k-feed-topline-plus {
+  position: relative;
+  display: block;
+  height: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+}
+.k-feed-topline-redesigned.k-feed-topline-plus .k-feed-head-actions {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 2;
+}
+.k-feed-topline-plus + .k-stories-bar {
+  padding-top: 0;
 }

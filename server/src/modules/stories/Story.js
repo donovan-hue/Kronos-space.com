@@ -282,10 +282,45 @@ const storySchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+const STORY_REACTION_EMOJIS = ["👍", "❤️", "💋", "🔥", "😈", "😱", "🤤", "🤣", "🤬", "👻", "👽"];
+const STORY_INTERACTION_TYPES = ["friends", "everyone", "none"];
+const MAX_COMMENTS = 300;
+const MAX_COMMENT_LENGTH = 500;
+
+const storyReactionSchema = new mongoose.Schema(
+  {
+    user: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
+    emoji: { type: String, enum: STORY_REACTION_EMOJIS, required: true },
+    createdAt: { type: Date, default: Date.now }
+  },
+  { _id: false }
+);
+
+const storyCommentSchema = new mongoose.Schema(
+  {
+    user: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
+    text: { type: String, required: true, trim: true, maxlength: MAX_COMMENT_LENGTH },
+    mentions: { type: [String], default: [] },
+    createdAt: { type: Date, default: Date.now }
+  },
+  { _id: false }
+);
+
+// Quién puede reaccionar y comentar. Por defecto, cualquiera que pueda verla.
+storySchema.add({
+  reactions: { type: [storyReactionSchema], default: [] },
+  comments: { type: [storyCommentSchema], default: [] },
+  interactions: { type: String, enum: STORY_INTERACTION_TYPES, default: "everyone" }
+});
+
 storySchema.index({ author: 1, createdAt: -1 });
 
 module.exports = mongoose.model("Story", storySchema);
 module.exports.STORY_MEDIA_TYPES = STORY_MEDIA_TYPES;
+module.exports.STORY_REACTION_EMOJIS = STORY_REACTION_EMOJIS;
+module.exports.STORY_INTERACTION_TYPES = STORY_INTERACTION_TYPES;
+module.exports.MAX_COMMENTS = MAX_COMMENTS;
+module.exports.MAX_COMMENT_LENGTH = MAX_COMMENT_LENGTH;
 module.exports.STORY_AUDIENCE_TYPES = STORY_AUDIENCE_TYPES;
 module.exports.STORY_TTL_HOURS = STORY_TTL_HOURS;
 // Retención del archivo: 30 días después de publicar se avisa, 60 se borra.

@@ -18,8 +18,8 @@ const STICKER_TIPOS = [
 ];
 
 const AUDIENCE_OPTIONS = [
-  ["public", "Pública · cualquiera que te siga"],
-  ["followers", "Seguidores"],
+  ["public", "Todo el mundo"],
+  ["followers", "Tus amigos"],
   ["circle", "Círculo"]
 ];
 
@@ -36,6 +36,7 @@ export default function StoryCreator({ open, onClose, onCreated }) {
   const [alt, setAlt] = useState("");
   const [caption, setCaption] = useState("");
   const [audienceType, setAudienceType] = useState("public");
+  const [interactionsType, setInteractionsType] = useState("everyone");
   const [circles, setCircles] = useState([]);
   const [circleId, setCircleId] = useState("");
   const [errors, setErrors] = useState({});
@@ -63,6 +64,7 @@ export default function StoryCreator({ open, onClose, onCreated }) {
     setAlt("");
     setCaption("");
     setAudienceType("public");
+    setInteractionsType("everyone");
     setCircleId("");
     setErrors({});
     setError("");
@@ -188,7 +190,8 @@ export default function StoryCreator({ open, onClose, onCreated }) {
         caption: parsed.data.caption,
         stickers,
         ...(musicaId ? { music: { trackId: musicaId, inicio: Number(musicaInicio) || 0 } } : {}),
-        audience: audienceType === "circle" ? { type: "circle", circleId } : { type: audienceType }
+        audience: audienceType === "circle" ? { type: "circle", circleId } : { type: audienceType },
+        interactions: interactionsType
       });
       onCreated?.(story);
       onClose?.();
@@ -278,6 +281,15 @@ export default function StoryCreator({ open, onClose, onCreated }) {
               {circles.length === 0 && <small className="k-muted">Aún no tienes círculos. Créalos en Círculos.</small>}
             </label>
           )}
+
+          <label className="k-story-field">
+            Quién puede reaccionar y comentar
+            <select value={interactionsType} onChange={(event) => setInteractionsType(event.target.value)} aria-label="Quién puede reaccionar y comentar">
+              <option value="friends">Tus amigos</option>
+              <option value="everyone">Todo el mundo</option>
+              <option value="none">Nadie</option>
+            </select>
+          </label>
 
           <fieldset className="k-story-stickers">
             <legend>Stickers</legend>

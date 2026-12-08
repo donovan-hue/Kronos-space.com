@@ -1,21 +1,41 @@
-import { useState } from "react";
+import { Component, lazy, Suspense, useState } from "react";
 import { NAV_EMOJIS } from "../../navigation/model.jsx";
 import "./nuevo.css";
 
 /**
- * Laboratorio «Nuevo diseño»: una propuesta visual aislada, sin tocar la
+ * Laboratorio «Nuevo diseño»: propuesta visual aislada, sin tocar la
  * identidad de la aplicación. Ruta: /design-preview/nuevo.
  *
- * Criterio:
- *  · Cada función se representa con un emoji. Los emojis de las pantallas
- *    salen de `NAV_EMOJIS` (la misma fuente que la navegación real).
- *  · Las funciones relacionadas se FUSIONAN en un solo mosaico: tres o
- *    cuatro emojis que muestran qué incluye cada bloque.
- *  · Las acciones (reaccionar, comentar, compartir, guardar, crear) son
- *    emojis con un solo rótulo corto. El texto queda al mínimo.
- *  · Paleta propia: colores vivos y cálidos, sin negro, cromo, planetas ni
- *    órbitas. El nombre de la marca no dicta el estilo.
+ *  · Escena 3D decorativa arriba: formas blandas y un suelo que se derrite.
+ *  · Cada función se representa con un emoji; las funciones afines se
+ *    FUSIONAN en un mosaico. Los emojis salen de `NAV_EMOJIS`.
+ *  · Paleta contenida: fondo de piedra, pizarra, y acentos apagados que sólo
+ *    aparecen como filete, punto o velo de color.
+ *  · Títulos en serif para un tono editorial; texto mínimo.
  */
+
+const SurrealStage = lazy(() => import("./SurrealStage.jsx"));
+
+/** ¿Hay WebGL? Si no, la escena se sustituye por un fondo plano. */
+function hayWebGL() {
+  try {
+    if (typeof window === "undefined" || !window.WebGLRenderingContext) return false;
+    const lienzo = document.createElement("canvas");
+    return !!(lienzo.getContext("webgl2") || lienzo.getContext("webgl"));
+  } catch {
+    return false;
+  }
+}
+
+class EscenaBoundary extends Component {
+  state = { fallo: false };
+  static getDerivedStateFromError() {
+    return { fallo: true };
+  }
+  render() {
+    return this.state.fallo ? this.props.respaldo : this.props.children;
+  }
+}
 
 /** Mosaicos de fusión: cada uno agrupa funciones afines. */
 export const FUSIONES = [
@@ -27,7 +47,7 @@ export const FUSIONES = [
   { id: "control", rotulo: "Control", tono: "terra", emojis: [NAV_EMOJIS.settings, NAV_EMOJIS.moderation, NAV_EMOJIS.notifications], destino: "/settings" }
 ];
 
-/** Barra inferior: cinco destinos, el centro es la acción de crear. */
+/** Barra inferior: cinco destinos; el central es la acción de crear. */
 const BARRA = [
   { id: "home", emoji: NAV_EMOJIS.home, rotulo: "Inicio" },
   { id: "explore", emoji: NAV_EMOJIS.explore, rotulo: "Buscar" },
@@ -88,7 +108,7 @@ const PUBLICACIONES = [
     hace: "2 h",
     tono: "terra",
     mosaico: ["🎨", "🖌️", "✨"],
-    texto: "Paleta nueva 🎨",
+    texto: "Paleta nueva",
     etiquetas: ["#diseño"],
     reaccion: null,
     total: 128,
@@ -102,7 +122,7 @@ const PUBLICACIONES = [
     hace: "5 h",
     tono: "salvia",
     mosaico: ["🎬", "🎙️", "🔴"],
-    texto: "Directo hoy 🔴",
+    texto: "Directo hoy",
     etiquetas: ["#vivo"],
     reaccion: "love",
     total: 342,
@@ -220,6 +240,9 @@ export default function NuevoDiseno() {
   const [marco, setMarco] = useState("fluido");
   const [crearAbierto, setCrearAbierto] = useState(false);
   const [seguidos, setSeguidos] = useState({});
+  const [conWebGL] = useState(hayWebGL);
+
+  const respaldo = <div className="nv-escena-respaldo" aria-hidden="true">✨</div>;
 
   return (
     <div className={`nv-root ${marco === "movil" ? "is-movil" : ""}`}>
@@ -256,6 +279,19 @@ export default function NuevoDiseno() {
         </nav>
 
         <main className="nv-principal">
+          <section className="nv-escena" aria-label="Portada">
+            {conWebGL ? (
+              <EscenaBoundary respaldo={respaldo}>
+                <Suspense fallback={respaldo}>
+                  <SurrealStage />
+                </Suspense>
+              </EscenaBoundary>
+            ) : (
+              respaldo
+            )}
+            <span className="nv-escena-etiqueta" aria-hidden="true">✨ 🔴 🎬</span>
+          </section>
+
           <section className="nv-historias" aria-label="Historias">
             <button type="button" className="nv-historia nv-historia-propia" aria-label="Añadir historia">
               <span className="nv-historia-aro"><span aria-hidden="true">➕</span></span>
@@ -371,4 +407,3 @@ export default function NuevoDiseno() {
     </div>
   );
 }
-

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import RichText from "../../../components/ui/RichText";
+import { mediaUrl } from "../../../services/mediaUrl";
 import PostActions from "./PostActions";
 import PostMedia from "./PostMedia";
 import { closePoll, rsvpEvent, votePoll } from "../../../services/postsService";
@@ -272,13 +273,17 @@ export default function PostCard({
     <article className="k-post">
       <header className="k-post-header">
         <Link className="k-avatar" to={authorProfileTo(post.author)}>
-          {post.author?.displayName?.slice(0, 1) || "K"}
+          {post.author?.avatar ? (
+            <img src={mediaUrl(post.author.avatar)} alt="" />
+          ) : (
+            post.author?.displayName?.slice(0, 1) || "K"
+          )}
         </Link>
         <div className="k-post-header-copy">
           <Link className="k-post-author" to={authorProfileTo(post.author)}>
             {post.author?.displayName || post.author?.username || "Usuario"}
           </Link>
-          <p>@{post.author?.username || "kronos"} · {date(post.createdAt)}</p>
+          <p>{date(post.createdAt)}</p>
           {post.recommendationReason && <span className="k-post-recommendation">{post.recommendationReason}</span>}
           {post.lineage?.tool === "remix" && (
             <span className="k-lineage-badge">

@@ -43,7 +43,7 @@ function SueloDerretido({ reducido }) {
 
   return (
     <mesh geometry={geometria} rotation={[-Math.PI / 2, 0, 0]} position={[0, -1.35, 0]} receiveShadow>
-      <meshStandardMaterial color="#17171d" roughness={0.9} side={DoubleSide} />
+      <meshStandardMaterial color="#17171d" roughness={0.9} side={DoubleSide} transparent opacity={0.55} />
     </mesh>
   );
 }
@@ -88,7 +88,6 @@ function Capsula({ position, reducido }) {
 function Escena({ reducido }) {
   return (
     <>
-      <color attach="background" args={[FONDO]} />
       <fog attach="fog" args={[FONDO, 9, 18]} />
       <ambientLight intensity={0.35} />
       <directionalLight position={[3, 6, 4]} intensity={1.6} castShadow shadow-mapSize={[1024, 1024]} />

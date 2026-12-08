@@ -9,7 +9,7 @@
   /* Ángulo animable del borde cromado/fosforescente. */
   @property --ang {
     syntax: "<angle>";
-    inherits: false;
+    inherits: true;
     initial-value: 0deg;
   }
 
@@ -147,9 +147,7 @@
     justify-content: space-between;
     gap: 12px;
     padding: 12px 20px;
-    background: rgb(0 0 0 / 0.6);
-    -webkit-backdrop-filter: blur(12px);
-    backdrop-filter: blur(12px);
+    background: linear-gradient(rgb(0 0 0 / 0.85), rgb(0 0 0 / 0));
     border-bottom: 1px solid var(--nv-line);
   }
 
@@ -194,7 +192,7 @@
   }
 
   .nv-icono:hover {
-    background: var(--nv-card);
+    background: rgb(255 255 255 / 0.05);
   }
 
   .nv-con-punto {
@@ -229,7 +227,7 @@
   }
 
   .nv-marcos button[aria-pressed="true"] {
-    background: var(--nv-ink);
+    background: rgb(255 255 255 / 0.12);
   }
 
   /* Selector de brillo: dos puntos, rosa y plata. */
@@ -296,12 +294,13 @@
   }
 
   .nv-lateral-item:hover {
-    background: var(--nv-card);
+    background: rgb(255 255 255 / 0.05);
   }
 
   .nv-lateral-item.is-on {
-    background: var(--nv-ink);
-    color: var(--nv-paper);
+    background: transparent;
+    color: var(--nv-pink-2);
+    box-shadow: inset 2px 0 0 var(--nv-pink);
   }
 
   .nv-principal {
@@ -315,11 +314,7 @@
   .nv-brillo {
     position: relative;
     isolation: isolate;
-    border: 1px solid transparent;
-    background:
-      linear-gradient(var(--nv-card), var(--nv-card)) padding-box,
-      conic-gradient(from var(--ang), var(--b1), var(--b2), var(--b1), var(--b2), var(--b1)) border-box;
-    box-shadow: 0 0 22px -8px var(--glow), var(--nv-sombra);
+    background: none;
     transform-style: preserve-3d;
     animation: nv-girar 7s linear infinite, nv-flotar 9s ease-in-out infinite;
   }
@@ -330,6 +325,23 @@
 
   .nv-brillo:nth-child(3n) {
     animation-delay: -1.5s, -6s;
+  }
+
+  /* Borde fosforescente: sólo la línea que gira, sin relleno, para que la
+     textura se vea a través de la tarjeta. */
+  .nv-brillo::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    padding: 1px;
+    background: conic-gradient(from var(--ang), var(--b1), var(--b2), var(--b1), var(--b2), var(--b1));
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+    filter: drop-shadow(0 0 6px var(--glow));
+    pointer-events: none;
   }
 
   @keyframes nv-girar {
@@ -357,7 +369,6 @@
     height: 340px;
     overflow: hidden;
     border-radius: 26px;
-    background: #050507;
   }
 
   .nv-escena-lienzo {
@@ -376,7 +387,6 @@
     place-items: center;
     width: 100%;
     height: 100%;
-    background: radial-gradient(120% 90% at 30% 20%, #17171d 0%, #050507 100%);
     font-size: 40px;
   }
 
@@ -428,7 +438,6 @@
     width: 100%;
     height: 100%;
     border-radius: 50%;
-    background: var(--nv-card);
   }
 
   .nv-historia-aro.is-visto {
@@ -478,7 +487,6 @@
     flex-wrap: nowrap;
     padding: 8px 12px;
     border-radius: 14px;
-    background: #111116;
     font-size: 19px;
   }
 
@@ -500,7 +508,6 @@
     width: 40px;
     height: 40px;
     border-radius: 50%;
-    background: #111116;
     border: 1px solid var(--nv-line);
     font-size: 19px;
   }
@@ -526,7 +533,7 @@
     padding: 11px 16px;
     border-radius: 999px;
     border: 1px solid var(--nv-line);
-    background: #050507;
+    background: transparent;
     color: var(--nv-muted);
     text-align: left;
     font-weight: 500;
@@ -554,7 +561,7 @@
   }
 
   .nv-crear-chip:hover {
-    background: #17171d;
+    background: rgb(255 255 255 / 0.06);
   }
 
   /* ---------- Publicaciones ---------- */
@@ -588,7 +595,6 @@
     min-height: 200px;
     border-radius: 16px;
     padding: 18px;
-    background: radial-gradient(120% 100% at 20% 10%, #1a1a21 0%, #0c0c10 60%, #050507 100%);
     border: 1px solid var(--nv-line);
   }
 
@@ -630,11 +636,11 @@
   }
 
   .nv-accion:hover {
-    background: #17171d;
+    background: rgb(255 255 255 / 0.06);
   }
 
   .nv-accion.is-on {
-    background: #17171d;
+    background: rgb(255 255 255 / 0.06);
     box-shadow: inset 0 0 0 1px var(--b1, #ff4fd8);
   }
 
@@ -655,7 +661,7 @@
     gap: 2px;
     padding: 6px;
     border-radius: 999px;
-    background: #0a0a0d;
+    background: rgb(0 0 0 / 0.55);
     border: 1px solid var(--nv-line);
     box-shadow: 0 16px 36px -12px rgb(0 0 0 / 0.9);
     animation: nv-entrada 0.18s ease-out;
@@ -670,7 +676,7 @@
   }
 
   .nv-selector-opcion:hover {
-    background: #17171d;
+    background: rgb(255 255 255 / 0.06);
   }
 
   /* ---------- Derecha ---------- */
@@ -724,7 +730,7 @@
   }
 
   .nv-seguir.is-on {
-    background: #17171d;
+    background: rgb(255 255 255 / 0.06);
   }
 
   /* ---------- Barra inferior y hoja de crear (móvil) ---------- */
@@ -753,7 +759,7 @@
   }
 
   .nv-barra-item.is-on {
-    background: #17171d;
+    background: rgb(255 255 255 / 0.06);
   }
 
   .nv-barra-item.is-central {
@@ -762,14 +768,14 @@
     min-width: 0;
     justify-content: center;
     border-radius: 50%;
-    background: var(--nv-ink);
+    background: transparent;
+    box-shadow: inset 0 0 0 1.5px var(--nv-pink), 0 0 22px -4px var(--glow, rgb(255 79 216 / 0.55));
     transform: translateY(-10px);
-    box-shadow: 0 0 22px -4px var(--glow, rgb(255 79 216 / 0.55));
   }
 
   .nv-barra-item.is-central > span:first-child {
     font-size: 24px;
-    color: var(--nv-paper);
+    color: var(--nv-ink);
   }
 
   .nv-hoja-opcion {
@@ -777,7 +783,7 @@
     height: 46px;
     border-radius: 50%;
     font-size: 21px;
-    background: #17171d;
+    background: rgb(255 255 255 / 0.06);
   }
 
   /* ---------- Marco móvil ---------- */
@@ -817,7 +823,7 @@
     align-items: center;
     padding: 8px;
     border-radius: 26px;
-    background: rgb(10 10 14 / 0.94);
+    background: rgb(0 0 0 / 0.55);
     border: 1px solid var(--nv-line);
   }
 
@@ -830,7 +836,7 @@
     gap: 6px;
     padding: 8px;
     border-radius: 999px;
-    background: #0a0a0d;
+    background: rgb(0 0 0 / 0.55);
     border: 1px solid var(--nv-line);
     animation: nv-entrada 0.2s ease-out;
   }
@@ -858,7 +864,7 @@
       align-items: center;
       padding: 8px;
       border-radius: 26px;
-      background: rgb(10 10 14 / 0.94);
+      background: rgb(0 0 0 / 0.55);
       border: 1px solid var(--nv-line);
     }
 
@@ -872,7 +878,7 @@
       gap: 6px;
       padding: 8px;
       border-radius: 999px;
-      background: #0a0a0d;
+      background: rgb(0 0 0 / 0.55);
       border: 1px solid var(--nv-line);
       animation: nv-entrada 0.2s ease-out;
     }

@@ -70,6 +70,7 @@ import { ConfirmProvider } from "./components/feedback/ConfirmProvider";
 import QueryProvider from "./app/QueryProvider";
 import MotionProvider from "./app/MotionProvider";
 const WordmarkPreview = lazy(() => import("./design-preview/wordmark/WordmarkPreview"));
+const NuevoDiseno = lazy(() => import("./design-preview/nuevo/NuevoDiseno"));
 
 /**
  * Alias heredado /u/:username -> /profile/:username.
@@ -230,6 +231,9 @@ function AnonymousPathRedirect() {
   return <Navigate replace to="/login" state={{ from: location }} />;
 }
 export default function App() {
+  if (["/design-preview/nuevo", "/design-preview/nuevo/"].includes(window.location.pathname)) {
+    return <Suspense fallback={<p>Cargando diseño…</p>}><NuevoDiseno /></Suspense>;
+  }
   if (["/design-preview", "/design-preview/", "/design-preview/wordmark", "/design-preview/wordmark/"].includes(window.location.pathname)) {
     return <Suspense fallback={<p>Cargando identidad orbital…</p>}><WordmarkPreview /></Suspense>;
   }

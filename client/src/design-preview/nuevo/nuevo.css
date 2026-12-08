@@ -1,0 +1,782 @@
+/* ============================================================
+   NUEVO DISEÑO — laboratorio aislado (ruta /design-preview/nuevo)
+
+   Paleta propia: cálida y viva. Sin negro, sin cromo, sin planetas,
+   órbitas ni relojes. Todo va bajo la capa `nuevo` y con prefijo `nv-`
+   para no competir con la hoja de la aplicación.
+   ============================================================ */
+@layer nuevo {
+  .nv-root {
+    --nv-ink: #2b1d4a;
+    --nv-muted: #6e6287;
+    --nv-paper: #fff6ee;
+    --nv-card: #ffffff;
+    --nv-line: #f0e4f2;
+    --nv-coral: #ff5e7e;
+    --nv-sol: #ffb13b;
+    --nv-menta: #22c3a0;
+    --nv-cielo: #3d8bff;
+    --nv-violeta: #8a5cf6;
+    --nv-grad: linear-gradient(120deg, #ff5e7e 0%, #ffb13b 50%, #8a5cf6 100%);
+    --nv-radio: 22px;
+    --nv-sombra: 0 10px 30px -12px rgb(43 29 74 / 0.25);
+
+    /* La hoja global define h1-h6 y p con los tokens del tema oscuro.
+       Aquí se reasignan para que el laboratorio use sus propios colores. */
+    --kronos-text: var(--nv-ink);
+    --kronos-text-soft: var(--nv-muted);
+    --kronos-font-display: ui-rounded, "SF Pro Rounded", "Nunito", system-ui, sans-serif;
+
+    box-sizing: border-box;
+    min-height: 100vh;
+    background:
+      radial-gradient(900px 500px at 10% -10%, #ffd7c2 0%, transparent 60%),
+      radial-gradient(800px 500px at 100% 0%, #d9e8ff 0%, transparent 60%),
+      var(--nv-paper);
+    color: var(--nv-ink);
+    font-family: ui-rounded, "SF Pro Rounded", "Nunito", system-ui, sans-serif;
+    font-size: 15px;
+    line-height: 1.4;
+  }
+
+  .nv-root *,
+  .nv-root *::before,
+  .nv-root *::after {
+    box-sizing: border-box;
+  }
+
+  /* :where mantiene la especificidad en cero: las clases de componente
+     ganan sin pelearse con el reset de botones. */
+  :where(.nv-root) button {
+    font: inherit;
+    color: inherit;
+    background: none;
+    border: 0;
+    padding: 0;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  :where(.nv-root) button:focus-visible {
+    outline: 3px solid var(--nv-cielo);
+    outline-offset: 3px;
+    border-radius: 12px;
+  }
+
+  .nv-root h2 {
+    margin: 0 0 10px;
+    color: var(--nv-ink);
+    font-family: inherit;
+    font-size: 15px;
+    font-weight: 800;
+    letter-spacing: 0;
+    line-height: 1.3;
+  }
+
+  .nv-root p {
+    color: var(--nv-ink);
+    margin: 0;
+  }
+
+  .nv-root ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .nv-muted {
+    color: var(--nv-muted);
+    font-size: 13px;
+  }
+
+  /* ---------- Cabecera ---------- */
+  .nv-top {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 20px;
+    background: rgb(255 255 255 / 0.78);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--nv-line);
+  }
+
+  .nv-marca {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 20px;
+    font-weight: 900;
+    letter-spacing: -0.02em;
+  }
+
+  .nv-logo {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 12px;
+    background: var(--nv-grad);
+    color: #fff;
+    font-weight: 900;
+    box-shadow: var(--nv-sombra);
+  }
+
+  .nv-top-acciones {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .nv-icono {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 14px;
+    font-size: 18px;
+    transition: transform 0.15s ease, background 0.15s ease;
+  }
+
+  .nv-icono:hover {
+    background: #fff;
+    transform: translateY(-1px);
+  }
+
+  .nv-con-punto {
+    position: relative;
+  }
+
+  .nv-con-punto::after {
+    content: "";
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--nv-coral);
+    border: 2px solid #fff;
+  }
+
+  .nv-marcos {
+    display: flex;
+    margin-left: 8px;
+    padding: 3px;
+    border-radius: 999px;
+    background: #fff;
+    box-shadow: var(--nv-sombra);
+  }
+
+  .nv-marcos button {
+    width: 34px;
+    height: 30px;
+    border-radius: 999px;
+    font-size: 16px;
+  }
+
+  .nv-marcos button[aria-pressed="true"] {
+    background: var(--nv-ink);
+  }
+
+  /* ---------- Cuerpo ---------- */
+  .nv-cuerpo {
+    display: grid;
+    grid-template-columns: 220px minmax(0, 1fr) 300px;
+    gap: 24px;
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 20px;
+  }
+
+  .nv-lateral {
+    position: sticky;
+    top: 84px;
+    align-self: start;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .nv-lateral-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 14px;
+    border-radius: 16px;
+    font-weight: 700;
+    text-align: left;
+    transition: background 0.15s ease, transform 0.15s ease;
+  }
+
+  .nv-lateral-item span:first-child {
+    font-size: 20px;
+    width: 26px;
+    text-align: center;
+  }
+
+  .nv-lateral-item:hover {
+    background: #fff;
+    transform: translateX(3px);
+  }
+
+  .nv-lateral-item.is-on {
+    background: var(--nv-ink);
+    color: #fff;
+  }
+
+  .nv-principal {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    min-width: 0;
+  }
+
+  /* ---------- Historias ---------- */
+  .nv-historias {
+    display: flex;
+    gap: 14px;
+    overflow-x: auto;
+    padding: 4px 2px 8px;
+    scrollbar-width: none;
+  }
+
+  .nv-historia {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    flex: 0 0 auto;
+    font-size: 12px;
+    font-weight: 700;
+  }
+
+  .nv-historia-aro {
+    display: grid;
+    place-items: center;
+    width: 66px;
+    height: 66px;
+    border-radius: 50%;
+    padding: 3px;
+    background: var(--nv-grad);
+    font-size: 26px;
+  }
+
+  .nv-historia-aro > span {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    background: #fff;
+  }
+
+  .nv-historia-aro.is-visto {
+    background: #d9cfe0;
+  }
+
+  .nv-historia-propia .nv-historia-aro {
+    background: #fff;
+    border: 2px dashed var(--nv-violeta);
+    padding: 0;
+    font-size: 20px;
+  }
+
+  /* ---------- Fusiones (mosaicos) ---------- */
+  .nv-fusiones {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .nv-fusion {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 16px;
+    border-radius: var(--nv-radio);
+    text-align: left;
+    font-size: 15px;
+    transition: transform 0.18s ease, box-shadow 0.18s ease;
+    box-shadow: var(--nv-sombra);
+  }
+
+  .nv-fusion:hover {
+    transform: translateY(-3px) rotate(-0.4deg);
+  }
+
+  .nv-fusion strong {
+    font-weight: 800;
+  }
+
+  .nv-mosaico {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 4px;
+    font-size: 22px;
+    line-height: 1.1;
+  }
+
+  .nv-mosaico-pieza {
+    display: inline-block;
+    transition: transform 0.2s ease;
+  }
+
+  .nv-fusion .nv-mosaico {
+    flex-wrap: nowrap;
+    padding: 10px 12px;
+    border-radius: 16px;
+    font-size: 20px;
+  }
+
+  .nv-fusion:hover .nv-mosaico-pieza:nth-child(odd) {
+    transform: rotate(-8deg) scale(1.1);
+  }
+
+  .nv-fusion:hover .nv-mosaico-pieza:nth-child(even) {
+    transform: rotate(8deg) scale(1.1);
+  }
+
+  /* Tonos: fondos claros para mosaicos y avatares. */
+  .nv-tono-coral { background-color: #ffe0e7; }
+  .nv-tono-sol { background-color: #ffeccc; }
+  .nv-tono-menta { background-color: #d4f6ec; }
+  .nv-tono-cielo { background-color: #dcebff; }
+  .nv-tono-violeta { background-color: #ece4ff; }
+
+  .nv-fusion.nv-tono-coral,
+  .nv-fusion.nv-tono-sol,
+  .nv-fusion.nv-tono-menta,
+  .nv-fusion.nv-tono-cielo,
+  .nv-fusion.nv-tono-violeta {
+    background-color: var(--nv-card);
+  }
+
+  .nv-fusion.nv-tono-coral { border-top: 5px solid var(--nv-coral); }
+  .nv-fusion.nv-tono-sol { border-top: 5px solid var(--nv-sol); }
+  .nv-fusion.nv-tono-menta { border-top: 5px solid var(--nv-menta); }
+  .nv-fusion.nv-tono-cielo { border-top: 5px solid var(--nv-cielo); }
+  .nv-fusion.nv-tono-violeta { border-top: 5px solid var(--nv-violeta); }
+
+  /* ---------- Componer ---------- */
+  .nv-componer {
+    padding: 14px;
+    border-radius: var(--nv-radio);
+    background: var(--nv-card);
+    box-shadow: var(--nv-sombra);
+  }
+
+  .nv-componer-fila {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .nv-componer-caja {
+    flex: 1;
+    padding: 12px 16px;
+    border-radius: 999px;
+    background: var(--nv-paper);
+    color: var(--nv-muted);
+    text-align: left;
+    font-weight: 600;
+  }
+
+  .nv-crear {
+    display: flex;
+    gap: 8px;
+    margin-top: 12px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .nv-crear-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex: 0 0 auto;
+    padding: 8px 14px;
+    border-radius: 999px;
+    background: var(--nv-paper);
+    font-size: 13px;
+    font-weight: 700;
+    transition: transform 0.15s ease, background 0.15s ease;
+  }
+
+  .nv-crear-chip:hover {
+    background: #ffe9d6;
+    transform: translateY(-2px);
+  }
+
+  .nv-avatar {
+    display: grid;
+    place-items: center;
+    flex: 0 0 auto;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    font-size: 20px;
+  }
+
+  /* ---------- Publicaciones ---------- */
+  .nv-feed {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .nv-post {
+    padding: 16px;
+    border-radius: var(--nv-radio);
+    background: var(--nv-card);
+    box-shadow: var(--nv-sombra);
+  }
+
+  .nv-post-cabecera {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .nv-post-autor {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+  }
+
+  .nv-post-media {
+    display: grid;
+    place-items: center;
+    margin: 12px 0;
+    min-height: 200px;
+    border-radius: 18px;
+    padding: 18px;
+  }
+
+  .nv-post-media.nv-tono-coral {
+    background: linear-gradient(135deg, #ffd0da 0%, #ffc08a 100%);
+  }
+
+  .nv-post-media.nv-tono-menta {
+    background: linear-gradient(135deg, #c9f5e8 0%, #a6e6ff 100%);
+  }
+
+  .nv-post-media .nv-mosaico {
+    justify-content: center;
+    font-size: 64px;
+    gap: 8px 14px;
+    background: none;
+  }
+
+  .nv-post-texto {
+    margin: 0 0 10px;
+    color: var(--nv-ink);
+    font-weight: 600;
+  }
+
+  .nv-etiqueta {
+    color: var(--nv-violeta);
+    font-weight: 700;
+  }
+
+  .nv-acciones {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding-top: 6px;
+    border-top: 1px solid var(--nv-line);
+  }
+
+  .nv-accion {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 12px;
+    border-radius: 999px;
+    font-weight: 700;
+    font-size: 14px;
+    transition: transform 0.15s ease, background 0.15s ease;
+  }
+
+  .nv-accion:hover {
+    background: var(--nv-paper);
+    transform: scale(1.04);
+  }
+
+  .nv-accion.is-on {
+    background: #ffe0e7;
+  }
+
+  .nv-accion-final {
+    margin-left: auto;
+  }
+
+  .nv-reaccion-wrap {
+    position: relative;
+  }
+
+  .nv-selector {
+    position: absolute;
+    bottom: calc(100% + 8px);
+    left: 0;
+    z-index: 5;
+    display: flex;
+    gap: 2px;
+    padding: 6px;
+    border-radius: 999px;
+    background: #fff;
+    box-shadow: 0 16px 40px -14px rgb(43 29 74 / 0.45);
+    animation: nv-entrada 0.18s ease-out;
+  }
+
+  .nv-selector-opcion {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    font-size: 24px;
+    transition: transform 0.15s ease;
+  }
+
+  .nv-selector-opcion:hover {
+    transform: scale(1.25) translateY(-3px);
+  }
+
+  /* ---------- Derecha ---------- */
+  .nv-derecha {
+    position: sticky;
+    top: 84px;
+    align-self: start;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .nv-tarjeta {
+    padding: 16px;
+    border-radius: var(--nv-radio);
+    background: var(--nv-card);
+    box-shadow: var(--nv-sombra);
+  }
+
+  .nv-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .nv-chip {
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: var(--nv-paper);
+    font-size: 13px;
+    font-weight: 700;
+  }
+
+  .nv-tarjeta .nv-lista li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 0;
+  }
+
+  .nv-tarjeta .nv-lista strong {
+    flex: 1;
+  }
+
+  .nv-seguir {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: var(--nv-paper);
+    font-size: 16px;
+  }
+
+  .nv-seguir.is-on {
+    background: #d4f6ec;
+  }
+
+  /* ---------- Barra inferior (móvil) ---------- */
+  .nv-barra {
+    display: none;
+  }
+
+  .nv-hoja {
+    display: none;
+  }
+
+  /* ---------- Marco móvil ---------- */
+  .nv-root.is-movil {
+    max-width: 420px;
+    margin: 0 auto;
+    box-shadow: 0 0 0 1px var(--nv-line), 0 30px 60px -30px rgb(43 29 74 / 0.4);
+  }
+
+  .nv-root.is-movil .nv-cuerpo {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 14px 14px 110px;
+  }
+
+  .nv-root.is-movil .nv-lateral,
+  .nv-root.is-movil .nv-derecha {
+    display: none;
+  }
+
+  .nv-root.is-movil .nv-fusiones {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .nv-root.is-movil .nv-barra {
+    position: fixed;
+    bottom: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(calc(420px - 24px), calc(100vw - 24px));
+    z-index: 30;
+    display: flex;
+    justify-content: space-around;
+    align-items: center;
+    padding: 8px;
+    border-radius: 28px;
+    background: rgb(255 255 255 / 0.9);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+    box-shadow: 0 18px 40px -16px rgb(43 29 74 / 0.4);
+  }
+
+  .nv-root.is-movil .nv-hoja {
+    display: flex;
+    position: fixed;
+    bottom: 96px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 31;
+    gap: 6px;
+    padding: 8px;
+    border-radius: 999px;
+    background: #fff;
+    box-shadow: 0 18px 40px -16px rgb(43 29 74 / 0.5);
+    animation: nv-entrada 0.2s ease-out;
+  }
+
+  .nv-hoja-opcion {
+    width: 46px;
+    height: 46px;
+    border-radius: 50%;
+    font-size: 22px;
+    background: var(--nv-paper);
+  }
+
+  @media (max-width: 1023px) {
+    .nv-cuerpo {
+      grid-template-columns: minmax(0, 1fr);
+      padding: 14px 14px 110px;
+    }
+
+    .nv-lateral,
+    .nv-derecha {
+      display: none;
+    }
+
+    .nv-barra {
+      position: fixed;
+      bottom: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(calc(100vw - 24px), 520px);
+      z-index: 30;
+      display: flex;
+      justify-content: space-around;
+      align-items: center;
+      padding: 8px;
+      border-radius: 28px;
+      background: rgb(255 255 255 / 0.9);
+      -webkit-backdrop-filter: blur(14px);
+      backdrop-filter: blur(14px);
+      box-shadow: 0 18px 40px -16px rgb(43 29 74 / 0.4);
+    }
+
+    .nv-hoja {
+      display: flex;
+      position: fixed;
+      bottom: 96px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 31;
+      gap: 6px;
+      padding: 8px;
+      border-radius: 999px;
+      background: #fff;
+      box-shadow: 0 18px 40px -16px rgb(43 29 74 / 0.5);
+      animation: nv-entrada 0.2s ease-out;
+    }
+  }
+
+  .nv-barra-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    min-width: 56px;
+    padding: 6px 8px;
+    border-radius: 18px;
+    font-size: 11px;
+    font-weight: 700;
+    transition: background 0.15s ease;
+  }
+
+  .nv-barra-item > span:first-child {
+    font-size: 22px;
+  }
+
+  .nv-barra-item.is-on {
+    background: #ffeccc;
+  }
+
+  .nv-barra-item.is-central {
+    width: 56px;
+    height: 56px;
+    min-width: 0;
+    justify-content: center;
+    border-radius: 50%;
+    background: var(--nv-grad);
+    box-shadow: 0 10px 22px -8px rgb(138 92 246 / 0.6);
+    transform: translateY(-10px);
+  }
+
+  .nv-barra-item.is-central > span:first-child {
+    font-size: 26px;
+    color: #fff;
+  }
+
+  .nv-barra-item.is-central.is-on {
+    background: var(--nv-grad);
+  }
+
+  @keyframes nv-entrada {
+    from {
+      opacity: 0;
+      transform: translateY(6px) scale(0.96);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  /* ---------- Movimiento reducido ---------- */
+  @media (prefers-reduced-motion: reduce) {
+    .nv-root *,
+    .nv-root *::before,
+    .nv-root *::after {
+      animation: none;
+      transition: none;
+    }
+  }
+}

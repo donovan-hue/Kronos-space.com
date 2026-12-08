@@ -35,6 +35,9 @@ Kronos-space.com/
 
 ### Aplicación
 
+- Laboratorio «Nuevo diseño» (`/design-preview/nuevo`): propuesta visual aislada en
+  `client/src/design-preview/nuevo/`. Emojis por función, fusiones en mosaico y
+  paleta propia; no cambia la aplicación.
 - [Plano de interfaz y navegación](client/PLANO-INTERFAZ-KRONOS.md).
   Consultar su referencia de versión: no sustituye la comprobación del código actual.
 

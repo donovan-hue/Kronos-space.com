@@ -13,7 +13,7 @@ import { DoubleSide, PlaneGeometry } from "three";
  *   hay WebGL.
  */
 
-const FONDO = "#e9e3d9";
+const FONDO = "#050507";
 
 function useMovimientoReducido() {
   const [reducido] = useState(
@@ -43,13 +43,13 @@ function SueloDerretido({ reducido }) {
 
   return (
     <mesh geometry={geometria} rotation={[-Math.PI / 2, 0, 0]} position={[0, -1.35, 0]} receiveShadow>
-      <meshStandardMaterial color="#d6c8b6" roughness={0.95} side={DoubleSide} />
+      <meshStandardMaterial color="#17171d" roughness={0.9} side={DoubleSide} />
     </mesh>
   );
 }
 
 /** Forma orgánica: una esfera que se deforma; con un color y una velocidad propios. */
-function Masa({ position, radio, color, distorsion, velocidad, reducido, rugosidad = 0.3 }) {
+function Masa({ position, radio, color, distorsion, velocidad, reducido, rugosidad = 0.3, emision, metalico = 0.05 }) {
   return (
     <Float
       speed={reducido ? 0 : 1.4}
@@ -64,7 +64,9 @@ function Masa({ position, radio, color, distorsion, velocidad, reducido, rugosid
           distort={reducido ? 0 : distorsion}
           speed={reducido ? 0 : velocidad}
           roughness={rugosidad}
-          metalness={0.05}
+          metalness={metalico}
+          emissive={emision ?? "#000000"}
+          emissiveIntensity={emision ? 0.22 : 0}
         />
       </mesh>
     </Float>
@@ -77,7 +79,7 @@ function Capsula({ position, reducido }) {
     <Float speed={reducido ? 0 : 1.1} rotationIntensity={reducido ? 0 : 0.5} floatIntensity={reducido ? 0 : 0.5}>
       <mesh position={position} rotation={[0.2, 0.3, 0.9]} castShadow>
         <capsuleGeometry args={[0.32, 1.5, 24, 48]} />
-        <meshStandardMaterial color="#4f6f8f" roughness={0.55} />
+        <meshStandardMaterial color="#e6e9ee" roughness={0.18} metalness={0.8} />
       </mesh>
     </Float>
   );
@@ -88,14 +90,15 @@ function Escena({ reducido }) {
     <>
       <color attach="background" args={[FONDO]} />
       <fog attach="fog" args={[FONDO, 9, 18]} />
-      <ambientLight intensity={0.85} />
-      <directionalLight position={[3, 6, 4]} intensity={1.25} castShadow shadow-mapSize={[1024, 1024]} />
-      <pointLight position={[-4, 2, 3]} color="#b8913f" intensity={6} />
+      <ambientLight intensity={0.35} />
+      <directionalLight position={[3, 6, 4]} intensity={1.6} castShadow shadow-mapSize={[1024, 1024]} />
+      <pointLight position={[-4, 2, 3]} color="#ff4fd8" intensity={9} />
+      <pointLight position={[3, 1, 4]} color="#ffffff" intensity={5} />
 
       <SueloDerretido reducido={reducido} />
-      <Masa position={[0, 0.15, 0]} radio={1.05} color="#a65d45" distorsion={0.5} velocidad={1.5} reducido={reducido} />
+      <Masa position={[0, 0.15, 0]} radio={1.05} color="#ff4fd8" distorsion={0.5} velocidad={1.5} reducido={reducido} emision="#ff4fd8" />
       {/* La masa pequeña se funde con la grande: la «fusión» de la escena. */}
-      <Masa position={[0.9, -0.4, 0.45]} radio={0.5} color="#5f8a6e" distorsion={0.6} velocidad={2} reducido={reducido} rugosidad={0.4} />
+      <Masa position={[0.9, -0.4, 0.45]} radio={0.5} color="#c9ced8" distorsion={0.6} velocidad={2} reducido={reducido} rugosidad={0.2} metalico={0.7} />
       <Capsula position={[-1.55, 0.05, -0.5]} reducido={reducido} />
 
       <ContactShadows position={[0, -1.34, 0]} opacity={0.35} scale={10} blur={2.6} far={3} />

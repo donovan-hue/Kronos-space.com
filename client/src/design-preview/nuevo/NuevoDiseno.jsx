@@ -162,7 +162,7 @@ function Publicacion({ post }) {
   }
 
   return (
-    <article className="nv-post">
+    <article className="nv-post nv-brillo">
       <header className="nv-post-cabecera">
         <span className={`nv-avatar nv-tono-${post.tono}`} aria-hidden="true">{post.avatar}</span>
         <div className="nv-post-autor">
@@ -241,11 +241,12 @@ export default function NuevoDiseno() {
   const [crearAbierto, setCrearAbierto] = useState(false);
   const [seguidos, setSeguidos] = useState({});
   const [conWebGL] = useState(hayWebGL);
+  const [brillo, setBrillo] = useState("rosa");
 
   const respaldo = <div className="nv-escena-respaldo" aria-hidden="true">✨</div>;
 
   return (
-    <div className={`nv-root ${marco === "movil" ? "is-movil" : ""}`}>
+    <div className={`nv-root ${marco === "movil" ? "is-movil" : ""}`} data-brillo={brillo}>
       <header className="nv-top">
         <div className="nv-marca" aria-label="Kronos">
           <span className="nv-logo" aria-hidden="true">K</span>
@@ -255,6 +256,10 @@ export default function NuevoDiseno() {
           <button type="button" className="nv-icono" aria-label="Buscar">🔎</button>
           <button type="button" className="nv-icono nv-con-punto" aria-label="Notificaciones">🔔</button>
           <button type="button" className="nv-icono" aria-label="Mensajes">💬</button>
+          <div className="nv-brillos" role="group" aria-label="Brillo">
+            <button type="button" className="is-rosa" aria-pressed={brillo === "rosa"} aria-label="Brillo rosa fosforescente" title="Rosa fosforescente" onClick={() => setBrillo("rosa")} />
+            <button type="button" className="is-plata" aria-pressed={brillo === "plata"} aria-label="Brillo plata cromado" title="Plata cromada" onClick={() => setBrillo("plata")} />
+          </div>
           <div className="nv-marcos" role="group" aria-label="Vista">
             <button type="button" aria-pressed={marco === "movil"} aria-label="Vista móvil" onClick={() => setMarco("movil")}>📱</button>
             <button type="button" aria-pressed={marco === "fluido"} aria-label="Vista escritorio" onClick={() => setMarco("fluido")}>🖥️</button>
@@ -279,7 +284,7 @@ export default function NuevoDiseno() {
         </nav>
 
         <main className="nv-principal">
-          <section className="nv-escena" aria-label="Portada">
+          <section className="nv-escena" aria-label="Portada" style={{ border: "1px solid var(--nv-line)" }}>
             {conWebGL ? (
               <EscenaBoundary respaldo={respaldo}>
                 <Suspense fallback={respaldo}>
@@ -309,14 +314,14 @@ export default function NuevoDiseno() {
 
           <section className="nv-fusiones" aria-label="Funciones">
             {FUSIONES.map((f) => (
-              <button key={f.id} type="button" className={`nv-fusion nv-tono-${f.tono}`} title={f.destino} onClick={() => setPestana(f.id)}>
+              <button key={f.id} type="button" className={`nv-fusion nv-brillo nv-tono-${f.tono}`} title={f.destino} onClick={() => setPestana(f.id)}>
                 <Mosaico emojis={f.emojis} tono={f.tono} />
                 <strong>{f.rotulo}</strong>
               </button>
             ))}
           </section>
 
-          <section className="nv-componer" aria-label="Crear">
+          <section className="nv-componer nv-brillo" aria-label="Crear">
             <div className="nv-componer-fila">
               <span className="nv-avatar nv-tono-ocre" aria-hidden="true">🙂</span>
               <button
@@ -344,7 +349,7 @@ export default function NuevoDiseno() {
         </main>
 
         <aside className="nv-derecha" aria-label="Sugerencias">
-          <div className="nv-tarjeta">
+          <div className="nv-tarjeta nv-brillo">
             <h2>🔥 Tendencias</h2>
             <div className="nv-chips">
               <span className="nv-chip">🎨 #diseño</span>
@@ -353,7 +358,7 @@ export default function NuevoDiseno() {
               <span className="nv-chip">🔴 #vivo</span>
             </div>
           </div>
-          <div className="nv-tarjeta">
+          <div className="nv-tarjeta nv-brillo">
             <h2>👥 Sugerencias</h2>
             <ul className="nv-lista">
               {SUGERENCIAS.map((s) => (

@@ -55,7 +55,7 @@ describe("Bloque F — Portabilidad de datos y Confianza", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText("Privacidad y datos")).toBeDefined();
+      expect(screen.getByText("Tu perfil, datos y seguridad")).toBeDefined();
       expect(screen.getByText("Descargar mis datos")).toBeDefined();
     });
   });

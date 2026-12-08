@@ -133,8 +133,8 @@ test("009: la paginación de personas usa el scope y página correctos", async (
 test("011: preferencias y sesiones se conectan a servicios de dominio", async () => {
   const logout = vi.fn();
   render(<MemoryRouter><Settings onLogout={logout} /></MemoryRouter>);
-  expect(await screen.findByText("Notificaciones y apariencia")).toBeTruthy();
-  fireEvent.click(screen.getByText("Notificaciones y apariencia"));
+  expect(await screen.findByText("Avisos y apariencia")).toBeTruthy();
+  fireEvent.click(screen.getByText("Avisos y apariencia"));
   fireEvent.click(screen.getByRole("checkbox", { name: /Notificaciones dentro/ }));
   await waitFor(() => expect(users.updatePreferences).toHaveBeenCalled());
 });

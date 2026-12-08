@@ -11,16 +11,10 @@ import {
   replyToStory,
   reactToStory,
   commentOnStory,
-  getStoryComments,
-  setStoryInteractions
+  getStoryComments
 } from "../../../services/storiesService";
 
 const STORY_REACTION_EMOJIS = ["👍", "❤️", "💋", "🔥", "😈", "😱", "🤤", "🤣", "🤬", "👻", "👽"];
-const STORY_INTERACTION_OPTIONS = [
-  ["friends", "Tus amigos"],
-  ["everyone", "Todo el mundo"],
-  ["none", "Nadie"]
-];
 import { loadVideoMuted, saveVideoMuted } from "../../../services/videoPrefs";
 import Spinner from "../../../components/ui/Spinner";
 import StoryOverlays from "./StoryOverlays";
@@ -227,17 +221,6 @@ export default function StoryViewer({ groups, startGroupIndex = 0, startStoryInd
       }
     } catch {
       // El usuario canceló el menú de compartir: no es un error.
-    }
-  }
-
-  async function changeInteractions(type) {
-    if (!story) return;
-    setSocial((c) => ({ ...c, storyId: story._id, error: "" }));
-    try {
-      const data = await setStoryInteractions(story._id, type);
-      setSocial((c) => ({ ...c, storyId: story._id, interactions: data.interactions, note: "Opción guardada" }));
-    } catch (error) {
-      setSocial((c) => ({ ...c, storyId: story._id, error: error?.response?.data?.error || "No se pudo guardar la opción." }));
     }
   }
 
@@ -474,18 +457,6 @@ export default function StoryViewer({ groups, startGroupIndex = 0, startStoryInd
                   <Trash2 size={18} />
                 </button>
               )}
-              <label className="k-story-interactions-field">
-                <span className="k-sr-only">Quién puede reaccionar y comentar</span>
-                <select
-                  value={socialFor?.interactions || story.interactions || "everyone"}
-                  onChange={(event) => changeInteractions(event.target.value)}
-                  aria-label="Quién puede reaccionar y comentar"
-                >
-                  {STORY_INTERACTION_OPTIONS.map(([value, label]) => (
-                    <option key={value} value={value}>{label}</option>
-                  ))}
-                </select>
-              </label>
               <small className="k-muted k-story-ttl">{hoursLeft(story.expiresAt)}</small>
             </div>
           ) : (

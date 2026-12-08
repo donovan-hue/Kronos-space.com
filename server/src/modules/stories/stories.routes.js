@@ -198,6 +198,11 @@ function parseStoryPayload(body = {}) {
   const audience = normalizeStoryAudience(body.audience);
   if (!audience) return { error: "Audiencia no válida" };
 
+  const interactions = body.interactions === undefined ? "everyone" : body.interactions;
+  if (!Story.STORY_INTERACTION_TYPES.includes(interactions)) {
+    return { error: "Opción de reacciones no válida" };
+  }
+
   const stickers = parseStoryStickers(body.stickers);
   if (stickers.error) return { error: stickers.error };
 
@@ -205,6 +210,7 @@ function parseStoryPayload(body = {}) {
     media: { url, type, mimeType, size: Number(rawMedia.size) || 0, alt },
     caption,
     audience,
+    interactions,
     stickers: stickers.stickers
   };
 }
@@ -437,6 +443,7 @@ router.post("/", auth, requireUser, async (req, res) => {
       media: parsed.media,
       caption: parsed.caption,
       audience: parsed.audience,
+      interactions: parsed.interactions,
       stickers: parsed.stickers,
       music: musica.music,
       expiresAt: new Date(Date.now() + STORY_TTL_HOURS * 60 * 60 * 1000)

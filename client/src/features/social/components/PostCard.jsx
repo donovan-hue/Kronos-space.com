@@ -284,7 +284,7 @@ export default function PostCard({
             {post.author?.displayName || post.author?.username || "Usuario"}
           </Link>
           <p>{date(post.createdAt)}</p>
-          {post.recommendationReason && <span className="k-post-recommendation">{post.recommendationReason}</span>}
+          {post.recommendationReason && post.recommendationReason !== "Tu publicación" && <span className="k-post-recommendation">{post.recommendationReason}</span>}
           {post.lineage?.tool === "remix" && (
             <span className="k-lineage-badge">
               Remix
@@ -334,11 +334,7 @@ export default function PostCard({
                 Abrir publicación
               </Link>
             </div>
-          ) : (
-            <div className="k-post-content k-post-content-empty">
-              <p className="k-muted">Publicación con multimedia</p>
-            </div>
-          )}
+          ) : null}
           {post.hashtags?.length > 0 && (
             <div className="k-hashtag-list k-post-hashtags" aria-label="Temas de la publicación">
               {post.hashtags.map((tag) => (

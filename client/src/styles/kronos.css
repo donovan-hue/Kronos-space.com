@@ -12504,3 +12504,14 @@ a.k-media-tile {
   height: 100%;
   max-height: none;
 }
+
+/* Inicio: el "+" va a la derecha en la fila del título y las historias suben */
+.k-feed-topline-redesigned.k-feed-topline-plus {
+  justify-content: flex-end;
+  min-height: 0;
+  margin-bottom: 0;
+  padding: 0;
+}
+.k-feed-topline-redesigned.k-feed-topline-plus .k-feed-head-actions {
+  margin-left: auto;
+}

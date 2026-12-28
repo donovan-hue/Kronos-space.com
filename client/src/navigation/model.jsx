@@ -1,3 +1,5 @@
+import { RUTAS_HEREDADAS, prefijoDeAlias } from "../routes/legacyRoutes.js";
+
 // ============================================================
 // KRONOS NAVIGATION MODEL — fuente única de verdad de la navegación
 // ------------------------------------------------------------
@@ -127,32 +129,50 @@ export const SECTION_LABELS = {
 };
 
 /**
- * Rutas que `NAV_GROUPS` no muestra pero que pertenecen a una sección: los
- * alias históricos que el router redirige (`/feed`, `/search`, `/users`), las
- * familias de URLs de un recurso (`/post/:id`, `/users/:id`, `/support/:id`),
- * los destinos sin entrada en el menú (`/admin`, `/library`) y los grupos de
- * rutas que el centro de IA absorbe (`/ai`, `/projects`). `exactas` se compara
- * palabra por palabra; `prefijos` vale para todo lo que cuelga de esa carpeta.
+ * Rutas que `NAV_GROUPS` no muestra pero que pertenecen a una sección y NO son
+ * alias del router: familias de URLs de un recurso (`/post/:id`,
+ * `/support/:id`), destinos sin entrada en el menú (`/admin`, `/library`).
+ * `exactas` se compara palabra por palabra; `prefijos` vale para todo lo que
+ * cuelga de esa carpeta.
  *
- * Es la única lista que hay que tocar cuando nace una ruta nueva fuera del
- * menú. Todo lo demás se deriva del propio modelo de navegación, así que no
- * puede quedar desincronizado: si un destino entra en `NAV_GROUPS`, su sección
- * deja de calcularse a mano en otro archivo.
+ * Los alias que redirigen (`/feed`, `/ai/video`, `/u/:username`…) ya no se
+ * escriben aquí: salen de `routes/legacyRoutes.js` y heredan la sección de su
+ * destino, así que la lista de antes (nueve entradas frente a catorce rutas
+ * del router) no puede volver a quedarse corta.
  */
-const ALIAS_DE_SECCION = {
-  home: { exactas: ["/feed", "/social"] },
-  explore: { exactas: ["/search", "/users"] },
-  profile: { prefijos: ["/users/", "/support"] },
+const RUTAS_FUERA_DEL_MENU = {
+  profile: { prefijos: ["/support"] },
   post: { prefijos: ["/post/"] },
-  kairos: { prefijos: ["/ai"], exactas: ["/library"] },
+  kairos: { exactas: ["/library"] },
   settings: { prefijos: ["/admin"] }
 };
 
 /**
- * Tabla `pathname → sección` derivada de `NAV_GROUPS` + `ALIAS_DE_SECCION`.
- * Se construye una vez al cargar el módulo: el coste es un bucle sobre el
- * modelo, no diecinueve `if` con prefijos escritos a mano que se olvidan de
- * actualizarse cuando cambia un destino.
+ * Resolución pura sobre un par de mapas: exacta primero, luego prefijo más
+ * largo. Vive fuera de la tabla porque la propia tabla la necesita para
+ * deducir la sección de cada alias a partir de su destino.
+ */
+function resolverEnTabla(pathname, { exactas, prefijos }) {
+  // El hash no es parte de la ruta: `/settings#privacy` es la sección Ajustes.
+  const p = String(pathname || "").split("#")[0];
+
+  if (!p || p === "/") return "";
+
+  const porExacta = exactas.get(p);
+
+  if (porExacta) return porExacta;
+
+  for (const { ruta, id } of prefijos) {
+    if (p === ruta || p.startsWith(ruta.endsWith("/") ? ruta : `${ruta}/`)) return id;
+  }
+
+  return "";
+}
+
+/**
+ * Tabla `pathname → sección` derivada de tres fuentes y ninguna escrita dos
+ * veces: `NAV_GROUPS` (los destinos), `RUTAS_FUERA_DEL_MENU` (las familias sin
+ * menú) y `RUTAS_HEREDADAS` (los alias, que preguntan por su destino).
  *
  * Un prefijo casa solo con su carpeta: `/profile` y `/profile/ana` son
  * «profile», `/profilex` no es nada. Así el mismo mecanismo sirve para rutas
@@ -177,9 +197,25 @@ export const TABLA_DE_SECCIONES = (() => {
     }
   }
 
-  for (const [id, alias] of Object.entries(ALIAS_DE_SECCION)) {
-    for (const ruta of alias.prefijos ?? []) ponerPrefijo(id, ruta);
-    for (const ruta of alias.exactas ?? []) ponerExacta(id, ruta);
+  for (const [id, extra] of Object.entries(RUTAS_FUERA_DEL_MENU)) {
+    for (const ruta of extra.prefijos ?? []) ponerPrefijo(id, ruta);
+    for (const ruta of extra.exactas ?? []) ponerExacta(id, ruta);
+  }
+
+  /* Los alias heredados se registran con la sección de su destino. Aquí sí
+     importa el orden: los alias se resuelven contra los destinos, nunca al
+     revés, así que una cadena de alias no puede morderse la cola. */
+  const resolverParcial = (pathname) => resolverEnTabla(pathname, { exactas, prefijos });
+
+  for (const { desde, hacia } of RUTAS_HEREDADAS) {
+    const destino = resolverParcial(hacia);
+
+    if (!destino) continue;
+
+    const prefijo = prefijoDeAlias(desde);
+
+    if (prefijo) ponerPrefijo(destino, prefijo);
+    else ponerExacta(destino, desde);
   }
 
   prefijos.sort((a, b) => b.ruta.length - a.ruta.length);
@@ -203,19 +239,7 @@ export const SECCIONES_RESUELTAS = (() => {
  * marcan lo mismo, porque los tres consultan la misma tabla derivada.
  */
 export function getCurrentSection(pathname) {
-  const p = String(pathname || "");
-
-  if (!p || p === "/") return "";
-
-  const porExacta = TABLA_DE_SECCIONES.exactas.get(p);
-
-  if (porExacta) return porExacta;
-
-  for (const { ruta, id } of TABLA_DE_SECCIONES.prefijos) {
-    if (p === ruta || p.startsWith(ruta.endsWith("/") ? ruta : `${ruta}/`)) return id;
-  }
-
-  return "";
+  return resolverEnTabla(pathname, TABLA_DE_SECCIONES);
 }
 
 /**

@@ -164,25 +164,49 @@ El día a día: ver, publicar y conversar.
 | Perfil por alias | `/u/:username`, `/users/:id` | alias de perfil | Sesión |
 | Notificaciones | `/notifications` | `/notifications` | Sesión |
 | Configuración | `/settings` | `/settings` | Sesión |
-| Configuración de perfil | `/settings/profile` | redirige a `/settings` | Sesión |
-| Seguridad | `/settings/security` | redirige a `/settings` | Sesión |
+| Configuración de perfil | `/settings/profile` | redirige a `/settings#privacy` | Sesión |
+| Seguridad | `/settings/security` | redirige a `/moderation` | Sesión |
 | Moderación | `/moderation` | `/moderation` | Sesión (admin) |
 | Apoyo a creador | `/support`, `/support/:userId` | `/support` | Sesión |
 | Página no encontrada | `*` | — | Público |
 
 ## Alias que se conservan
 
-Estos alias existen para que los enlaces antiguos sigan funcionando; no
-aparecen en la navegación porque no son destinos de uso:
+Un alias es una URL que el producto ya no usa pero que sigue viva para que un
+marcador, un enlace compartido o un `history.back()` no acaben en el 404. No
+son destinos: no entran en `NAV_GROUPS`, no se enlazan desde ninguna pantalla y
+no se anuncian en el centro de ayuda.
 
-| Alias | Redirige a |
-|---|---|
-| `/feed`, `/social` | `/home` |
-| `/search` | `/explore` |
-| `/users` | `/explore` |
-| `/historias` | `/stories/archive` |
-| `/ai`, `/ai/image`, `/ai/script`, `/ai/video`, `/ai/video/jobs` | su equivalente en `/kairos/*` |
-| `/settings/profile`, `/settings/security` | `/settings` |
+**Viven en un solo sitio**: la tabla `client/src/routes/legacyRoutes.js`
+(`RUTAS_HEREDADAS`), con su motivo escrito al lado. De ahí salen las dos
+mitades que antes se contradecían:
+
+- el router (`App.jsx`) monta un `<Route>` por entrada con el componente
+  `routes/AliasHeredado.jsx`, que reenvía los parámetros (`/u/ana` →
+  `/profile/ana`);
+- la sección activa (`navigation/model.jsx`) pregunta por el **destino** de
+  cada alias, así que un alias nunca puede marcar una sección distinta de la
+  de su ruta vigente.
+
+Antes eran catorce `<Navigate>` sueltos en `App.jsx` y una lista de nueve
+alias escrita a mano en el modelo; como ninguna de las dos era la dueña,
+`/u/:username` y `/historias` existían en el router y no en el modelo, y la
+cabecera se quedaba sin sección mientras el alias redirigía. Sellado por
+`client/test-ui/rutas-heredadas.spec.js`: ningún alias se declara a mano en
+`App.jsx`, el destino siempre existe, el parámetro se reenvía y la sección del
+alias coincide con la de su destino.
+
+| Alias | Redirige a | Nota |
+|---|---|---|
+| `/feed`, `/social` | `/home` | Inicio se llamaba Feed. |
+| `/search` | `/explore` | La búsqueda global se llama Explorar en el menú. |
+| `/users` | `/explore` | El directorio de personas se absorbió en Explorar. |
+| `/historias` | `/stories/archive` | Nombre en español del archivo de historias. |
+| `/ai`, `/ai/image`, `/ai/script`, `/ai/video`, `/ai/video/jobs` | su equivalente en `/kairos/*` | Kairos se llamaba AI. |
+| `/u/:username` | `/profile/:username` | Perfil corto de los enlaces compartidos. |
+| `/users/:id` | `/profile/:id` | Ficha de perfil por identificador. |
+| `/settings/profile` | `/settings#privacy` | El perfil vive dentro de Ajustes. |
+| `/settings/security` | `/moderation` | Seguridad y moderación son la misma pantalla. |
 
 ## Lo que se retiró
 

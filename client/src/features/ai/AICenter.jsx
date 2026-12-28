@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import AiUsagePanel from "./AiUsagePanel";
+import KairosPlans from "./KairosPlans";
 import {
   Image,
   Clapperboard,
@@ -40,7 +41,7 @@ const AREAS = [
     nota: "Produce una pieza desde cero.",
     tarjetas: [
       { to: "/kairos/image", nombre: "Imagen", detalle: "Conceptos, escenas y variaciones desde un texto.", Icono: Image, capacidad: "imagen" },
-      { to: "/kairos/video", nombre: "Video", detalle: "De idea a pieza audiovisual, con tomas y duración.", Icono: Clapperboard, capacidad: "video" },
+      { to: "/kairos/video", nombre: "Video", detalle: "Genera video a partir de una idea y consulta su estado.", Icono: Clapperboard, capacidad: "video" },
       { to: "/kairos/script", nombre: "Guion", detalle: "Estructura de reels, campañas e historias por escenas.", Icono: FileText, capacidad: "texto" },
       { to: "/kairos/audio", nombre: "Audio", detalle: "Locución desde el texto y voz en off grabada, en la pestaña Voz del estudio.", Icono: AudioLines, capacidad: "voz" },
       { to: "/kairos/chat", nombre: "Chat", detalle: "Conversaciones con Kairos, guardadas en tu cuenta.", Icono: MessageCircle, capacidad: "chat" }
@@ -53,8 +54,8 @@ const AREAS = [
     tarjetas: [
       { to: "/projects", nombre: "Proyectos", detalle: "Un tablero por pieza: guion, tomas, música y versiones.", Icono: LayoutGrid },
       { to: "/projects/plantillas", nombre: "Plantillas", detalle: "Reels, cuadrado y portada con los textos ya armados.", Icono: LayoutGrid },
-      { to: "/kairos/video/jobs", nombre: "Trabajos", detalle: "Lo que está en cola, lo que corre y lo que falló.", Icono: Film, capacidad: "trabajos" },
-      { to: "/library", nombre: "Biblioteca", detalle: "Todo lo generado, ordenado y reutilizable.", Icono: Layers, capacidad: "biblioteca" }
+      { to: "/kairos/video/jobs", nombre: "Trabajos", detalle: "Consulta el estado y el historial de tus videos.", Icono: Film, capacidad: "trabajos" },
+      { to: "/library", nombre: "Biblioteca", detalle: "Imágenes y videos generados en tu cuenta.", Icono: Layers, capacidad: "biblioteca" }
     ]
   },
   {
@@ -64,7 +65,7 @@ const AREAS = [
     tarjetas: [
       { to: "/kairos/catalogs", nombre: "Voces y música", detalle: "Catálogos de voces y pistas del servidor.", Icono: Wand2 },
       { to: "/kairos/studio", nombre: "Filtros y tono", detalle: "16 filtros y 8 ajustes de tono, en el estudio de cada publicación.", Icono: Wand2, capacidad: "filtros" },
-      { to: "/kairos/history", nombre: "Historial", detalle: "Revisa, reutiliza y compara generaciones anteriores.", Icono: History, capacidad: "historial" }
+      { to: "/kairos/history", nombre: "Historial", detalle: "Revisa generaciones y reutiliza sus prompts.", Icono: History, capacidad: "historial" }
     ]
   }
 ];
@@ -168,6 +169,7 @@ export default function AICenter() {
       </div>
 
       <AiUsagePanel />
+      <KairosPlans />
 
       <aside className="k-kairos-regla" aria-label="Como funciona el estudio">
         <CircleHelp size={18} />

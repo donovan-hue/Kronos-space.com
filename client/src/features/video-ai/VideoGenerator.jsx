@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { generateVideo, getVideoHistory, getVideoJob } from "../../services/aiService";
+import { generateVideo, getVideoHistory, getVideoJob, getVideoControls } from "../../services/aiService";
 import { mediaUrl } from "../../services/mediaUrl";
 import { videoPromptSchema } from "../../schemas";
 
@@ -16,6 +16,12 @@ export default function VideoGenerator() {
   const [message, setMessage] = useState("");
   const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [options, setOptions] = useState(null);
+  const [optionsError, setOptionsError] = useState("");
+  const [duration, setDuration] = useState("");
+  const [aspectRatio, setAspectRatio] = useState("");
+  const [seed, setSeed] = useState("");
+  const [model, setModel] = useState("");
 
   // RHF + Zod: prompt obligatorio ≤4000 (regla del backend).
   const {
@@ -38,6 +44,15 @@ export default function VideoGenerator() {
   }
 
   useEffect(() => { loadHistory(); }, []);
+  useEffect(() => {
+    let active = true;
+    getVideoControls().then((data) => {
+      if (!active) return;
+      if (!data?.controls || !Array.isArray(data.controls.durations) || !Array.isArray(data.controls.aspectRatios) || !Array.isArray(data.controls.models)) throw new Error("INVALID_VIDEO_CONTROLS_RESPONSE");
+      setOptions(data);
+    }).catch(() => { if (active) setOptionsError("No se pudieron cargar los controles disponibles de video."); });
+    return () => { active = false; };
+  }, []);
   useEffect(() => {
     const reuseState = location.state || {};
     if (reuseState.reusePrompt) setValue("prompt", reuseState.reusePrompt);
@@ -73,6 +88,10 @@ export default function VideoGenerator() {
 
   const generate = handleSubmit(async (data) => {
     if (loading) return;
+    if (seed !== "" && (!/^\d+$/.test(seed) || Number(seed) > (options?.controls?.maxSeed ?? 2147483647))) {
+      setMessage("La semilla debe ser un entero entre 0 y 2147483647.");
+      return;
+    }
     setLoading(true);
     setMessage("");
 
@@ -80,7 +99,11 @@ export default function VideoGenerator() {
       const result = await generateVideo({
         prompt: data.prompt.trim(),
         negativePrompt: data.negativePrompt.trim(),
-        style: data.style.trim()
+        style: data.style.trim(),
+        ...(duration ? { duration: Number(duration) } : {}),
+        ...(aspectRatio ? { aspectRatio } : {}),
+        ...(seed !== "" ? { seed: Number(seed) } : {}),
+        ...(model ? { model } : {})
       });
       const generation = result?.generation;
       setJobId(generation?._id || generation?.id || generation?.generationId || "");
@@ -101,6 +124,10 @@ export default function VideoGenerator() {
     setValue("prompt", item.prompt || "");
     setValue("negativePrompt", item.negativePrompt || "");
     setValue("style", item.style || "");
+    setDuration(options?.controls?.durations?.includes(item.duration) ? String(item.duration) : "");
+    setAspectRatio(options?.controls?.aspectRatios?.includes(item.aspectRatio) ? item.aspectRatio : "");
+    setSeed(options?.controls?.seed && Number.isInteger(item.seed) ? String(item.seed) : "");
+    setModel(options?.controls?.models?.includes(item.model) ? item.model : "");
     setStatus(item.status || "");
     setProgress(Number(item.progress) || 0);
     if (item.videoUrl) setVideoUrl(item.videoUrl);
@@ -120,6 +147,29 @@ export default function VideoGenerator() {
         {errors.negativePrompt && <p className="k-field-error" role="alert">{errors.negativePrompt.message}</p>}
         <label>Estilo visual<input type="text" placeholder="cinematográfico, documental..." {...register("style")} /></label>
         {errors.style && <p className="k-field-error" role="alert">{errors.style.message}</p>}
+        {optionsError && <p className="k-field-error" role="alert">{optionsError}</p>}
+        {options && !options.configured && <p className="k-muted">El proveedor de video no está configurado.</p>}
+        {options?.controls?.durations?.length > 0 && <label>Duración
+          <select value={duration} onChange={(event) => setDuration(event.target.value)}>
+            <option value="">Predeterminada del proveedor</option>
+            {options.controls.durations.map((value) => <option key={value} value={value}>{value} segundos</option>)}
+          </select>
+        </label>}
+        {options?.controls?.aspectRatios?.length > 0 && <label>Encuadre
+          <select value={aspectRatio} onChange={(event) => setAspectRatio(event.target.value)}>
+            <option value="">Predeterminado del proveedor</option>
+            {options.controls.aspectRatios.map((value) => <option key={value} value={value}>{value}</option>)}
+          </select>
+        </label>}
+        {options?.controls?.seed && <label>Semilla (opcional)
+          <input type="number" min="0" max={options.controls.maxSeed} step="1" value={seed} onChange={(event) => setSeed(event.target.value)} />
+        </label>}
+        {options?.controls?.models?.length > 0 && <label>Modelo de video
+          <select value={model} onChange={(event) => setModel(event.target.value)}>
+            <option value="">Predeterminado del servidor</option>
+            {options.controls.models.map((value) => <option key={value} value={value}>{value}</option>)}
+          </select>
+        </label>}
         <button className="k-button k-button-secondary" type="submit" disabled={loading}>{loading ? "KAIROS procesando..." : "Generar video"}</button>
       </form>
       {status && <p className="k-state" role="status">Estado: <strong>{status}</strong>{["queued", "processing"].includes(status) ? ` · ${progress}%` : ""}</p>}

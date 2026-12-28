@@ -24,6 +24,7 @@ vi.mock("../src/services/aiService", () => ({
   getVideoJob: vi.fn(),
   generateImage: vi.fn(),
   generateVideo: vi.fn(),
+  getVideoControls: vi.fn(() => Promise.resolve({ configured: false, controls: { durations: [], aspectRatios: [], models: [], seed: false } })),
   generateScript: vi.fn(),
   getScriptHistory: vi.fn(),
   createScriptProject: vi.fn(),

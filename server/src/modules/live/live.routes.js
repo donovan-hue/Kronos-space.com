@@ -589,6 +589,32 @@ router.post("/rooms/:id/ban", auth, requireUser, async (req, res) => {
 });
 
 /**
+ * GET /api/live/rooms/:id/bans — solo el anfitrión revisa las expulsiones.
+ * CONTRATO DELICADO D-03: nunca exponer esta lista a participantes o terceros;
+ * no confundir levantar una expulsión con invitar o unir a una sala privada.
+ */
+router.get("/rooms/:id/bans", auth, requireUser, async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: "ID de sala inválido" });
+    const room = await LiveRoom.findById(req.params.id).select("host bans").lean();
+    if (!room || String(room.host) !== String(req.user.id)) {
+      return res.status(404).json({ error: "Sala no encontrada" });
+    }
+    const bans = Array.isArray(room.bans) ? room.bans : [];
+    const users = bans.length ? await User.find({ _id: { $in: bans.map((ban) => ban.user) } }).select("username displayName").lean() : [];
+    const names = new Map(users.map((user) => [String(user._id), user]));
+    return res.json({ bans: bans.map((ban) => {
+      const userId = String(ban.user);
+      const user = names.get(userId);
+      return { userId, username: user?.username || "", displayName: user?.displayName || "", at: ban.at || null, reason: ban.reason || "" };
+    }) });
+  } catch (error) {
+    console.error("LIVE_BANS_LIST_ERROR:", error);
+    return res.status(500).json({ error: "Error obteniendo las expulsiones" });
+  }
+});
+
+/**
  * DELETE /api/live/rooms/:id/ban/:userId — levanta la expulsión.
  *
  * El anfitrión puede equivocarse; sin esta ruta, una expulsión sería

@@ -24,6 +24,10 @@ const videoGenerationSchema = new mongoose.Schema(
       trim: true,
       maxlength: 80
     },
+    // K-01…K-04: opcionales para conservar los registros históricos.
+    duration: { type: Number, enum: [4, 8, 12] },
+    aspectRatio: { type: String, enum: ["9:16", "1:1", "16:9"] },
+    seed: { type: Number, min: 0, max: 2147483647 },
     providerJobId: {
       type: String,
       default: "",

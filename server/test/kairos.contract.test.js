@@ -146,6 +146,8 @@ test("la respuesta completa dice la verdad de cada herramienta", async () => {
     assert.equal(enviado.musica.listo, true);
     assert.equal(enviado.musica.pistas, 4, "la música cuenta las pistas de verdad");
 
+    assert.match(enviado.trabajos.nota, /No hay cola/);
+    assert.match(enviado.biblioteca.nota, /no incluye todas/);
     assert.equal(enviado.filtros.listo, true);
     assert.match(enviado.filtros.nota, /estudio/);
     for (const nombre of ["trabajos", "biblioteca", "historial"]) {
@@ -422,7 +424,7 @@ test("034: editar y retirar tienen pantalla y servicio, no solo ruta", () => {
    2.4 (tercera parte) — la cuota mide Y corta
    ============================================================ */
 
-const { quotaFor, quotaReached } = require("../src/modules/ai-core/aiUsage.service");
+const { quotaFor, quotaReached, quotaConfig, monthlyUsage } = require("../src/modules/ai-core/aiUsage.service");
 const cuotaIA = require("../src/middleware/cuotaIA");
 const AiUsage = require("../src/modules/ai-core/AiUsage");
 
@@ -430,14 +432,16 @@ test("035: sin variable, la capacidad no tiene límite; con valor, corta donde d
   const env = {};
   assert.equal(quotaFor("image", env), null, "vacío = sin límite, no límite 0");
 
-  // Un valor sin sentido no debe apagar la función: preferimos «sin límite» a
-  // «cuota 0» por una variable mal escrita.
+  // La función numérica no convierte una configuración inválida en cuota.
+  // El guard distingue ese estado y detiene la generación.
   assert.equal(quotaFor("image", { AI_QUOTA_IMAGE: "muchas" }), null);
   assert.equal(quotaFor("image", { AI_QUOTA_IMAGE: "-5" }), null);
   assert.equal(quotaFor("image", { AI_QUOTA_IMAGE: "0" }), null);
 
   assert.equal(quotaFor("image", { AI_QUOTA_IMAGE: "100" }), 100);
-  assert.equal(quotaFor("image", { AI_QUOTA_IMAGE: "12.9" }), 12, "se trunca, no se redondea hacia arriba");
+  assert.equal(quotaFor("image", { AI_QUOTA_IMAGE: "12.9" }), null);
+  assert.equal(quotaConfig("image", { AI_QUOTA_IMAGE: "12.9" }).estado, "invalida");
+  assert.equal(quotaConfig("image", { AI_QUOTA_IMAGE: " " }).estado, "sin_configurar");
 
   assert.deepEqual(
     quotaReached("image", 99, { AI_QUOTA_IMAGE: "100" }),
@@ -498,9 +502,48 @@ test("036: al agotarse la cuota la ruta responde 402 antes de llamar al proveedo
   assert.equal(agotada.respuesta.body.unidad, "imágenes");
 });
 
-test("037: si la base falla al contar, la generación sigue adelante", async () => {
-  // Negar el servicio por no poder leer un contador interno convierte un
-  // problema de medición en una caída. La regla es dejar pasar.
+test("la configuración inválida bloquea generación y no se interpreta como ilimitada", async () => {
+  const previo = process.env.AI_QUOTA_IMAGE;
+  const original = AiUsage.aggregate;
+  const errorOriginal = console.error;
+  console.error = () => {};
+  AiUsage.aggregate = async () => { throw new Error("no debe consultar la base"); };
+  try {
+    for (const valor of ["muchas", "0", "-5", "0.5", "12.9", "1e3", "9007199254740992"]) {
+      process.env.AI_QUOTA_IMAGE = valor;
+      const respuesta = { codigo: 0, cuerpo: null, status(c) { this.codigo = c; return this; }, json(v) { this.cuerpo = v; return this; } };
+      let paso = false;
+      await cuotaIA("image")({ user: { id: new mongoose.Types.ObjectId().toString() } }, respuesta, () => { paso = true; });
+      assert.equal(paso, false, valor);
+      assert.equal(respuesta.codigo, 503, valor);
+      assert.equal(respuesta.cuerpo.code, "CUOTA_CONFIG_INVALIDA", valor);
+    }
+  } finally {
+    if (previo === undefined) delete process.env.AI_QUOTA_IMAGE;
+    else process.env.AI_QUOTA_IMAGE = previo;
+    AiUsage.aggregate = original;
+    console.error = errorOriginal;
+  }
+});
+
+test("el resumen informa cuota inválida sin presentarla como cuota normal", async () => {
+  const previo = process.env.AI_QUOTA_IMAGE;
+  const original = AiUsage.aggregate;
+  process.env.AI_QUOTA_IMAGE = "0";
+  AiUsage.aggregate = async () => [];
+  try {
+    const resumen = await monthlyUsage(new mongoose.Types.ObjectId().toString());
+    const imagen = resumen.find((item) => item.capability === "image");
+    assert.equal(imagen.cuota, null);
+    assert.equal(imagen.cuotaConfigInvalida, true);
+  } finally {
+    if (previo === undefined) delete process.env.AI_QUOTA_IMAGE;
+    else process.env.AI_QUOTA_IMAGE = previo;
+    AiUsage.aggregate = original;
+  }
+});
+
+test("037: con cuota configurada, si la base falla no se llama al proveedor", async () => {
   const original = AiUsage.aggregate;
   AiUsage.aggregate = async () => { throw new Error("mongo caído"); };
   process.env.AI_QUOTA_IMAGE = "10";
@@ -521,8 +564,8 @@ test("037: si la base falla al contar, la generación sigue adelante", async () 
     delete process.env.AI_QUOTA_IMAGE;
   }
 
-  assert.equal(paso, true, "un fallo al contar no puede impedir generar");
-  assert.equal(respuesta.codigo, null);
+  assert.equal(paso, false, "sin lectura de cuota no se permite generar");
+  assert.equal(respuesta.codigo, 503);
 });
 
 test("038: la cuota se monta en las cinco rutas que gastan dinero", () => {

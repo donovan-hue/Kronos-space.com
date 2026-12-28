@@ -20,6 +20,12 @@ const router = express.Router();
 const DEFAULT_SESSION = 8;
 const MAX_SESSION = 20;
 
+// CONTRATO DELICADO: una prioridad no puede anular una exclusión, ni siquiera
+// cuando una publicación tiene ambos temas. Mantener también la prueba E2E.
+function priorityTagFilter(moreTags, lessTags) {
+  return { $in: moreTags, ...(lessTags.length ? { $nin: lessTags } : {}) };
+}
+
 /**
  * PULSO — sesión finita (Fase 6).
  *
@@ -55,7 +61,7 @@ router.get("/", auth, requireUser, async (req, res) => {
 
     // Las señales "more" encabenzan la sesión cuando existen candidatos.
     const prioritized = moreTags.length
-      ? await Post.find({ ...visibleFilter, hashtags: { $in: moreTags } })
+      ? await Post.find({ ...visibleFilter, hashtags: priorityTagFilter(moreTags, lessTags) })
         .populate("author", "username displayName avatar")
         .populate("comments.user", "username displayName avatar")
         .populate({ path: "lineage.derivedFrom", select: "author", populate: { path: "author", select: "username displayName" } })
@@ -167,3 +173,4 @@ router.get("/signals", auth, requireUser, async (req, res) => {
 module.exports = router;
 module.exports.DEFAULT_SESSION = DEFAULT_SESSION;
 module.exports.MAX_SESSION = MAX_SESSION;
+module.exports.priorityTagFilter = priorityTagFilter;

@@ -11,6 +11,7 @@ const { purgeUnreferencedMedia } = require("../../config/mediaLifecycle");
 const { recordUsage } = require("../ai-core/aiUsage.service");
 const { getAIErrorResponse } = require("../../middleware/aiError");
 const { getAIProviderConfig } = require("../../config/aiProviders");
+const { videoControlsConfig, validateVideoControls } = require("./video.controls");
 
 const router = express.Router();
 
@@ -61,6 +62,12 @@ async function ensureStoredVideo(generation) {
   return generation;
 }
 
+// Opciones solo disponibles si el operador configuró y verificó su proveedor.
+router.get("/controls", auth, requireUser, (_req, res) => {
+  const configured = getAIProviderConfig("video").configured;
+  return res.json({ configured, controls: configured ? videoControlsConfig() : { durations: [], aspectRatios: [], seed: false, models: [], maxSeed: 2147483647 } });
+});
+
 router.post("/generate", auth, requireUser, aiLimiterFor("video"), cuotaIA("video"), async (req, res) => {
   let generation;
 
@@ -74,6 +81,9 @@ router.post("/generate", auth, requireUser, aiLimiterFor("video"), cuotaIA("vide
       return res.status(400).json({ error: "Los controles de video no tienen un formato válido", code: "INVALID_VIDEO_CONTROLS" });
     }
 
+    const checked = validateVideoControls(req.body);
+    if (checked.error) return res.status(400).json({ error: checked.error, code: "INVALID_VIDEO_CONTROLS" });
+    const controls = checked.controls;
     const provider = getAIProviderConfig("video");
     generation = await VideoGeneration.create({
       user: req.user.id,
@@ -81,12 +91,13 @@ router.post("/generate", auth, requireUser, aiLimiterFor("video"), cuotaIA("vide
       negativePrompt: negativePrompt.trim(),
       style: style.trim(),
       provider: provider.provider,
-      model: provider.model,
+      model: controls.model || provider.model,
+      ...controls,
       status: "queued",
       progress: 0
     });
 
-    const result = await createVideoJob({ prompt, negativePrompt, style });
+    const result = await createVideoJob({ prompt, negativePrompt, style, ...controls });
     generation.status = result.status;
     generation.videoUrl = result.videoUrl || "";
     generation.providerJobId = result.providerJobId || "";

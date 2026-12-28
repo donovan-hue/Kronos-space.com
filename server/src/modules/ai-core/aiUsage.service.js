@@ -56,18 +56,27 @@ async function recordUsage({ userId, capability, units = 1, estado = "ok", error
 }
 
 /**
- * Cuota vigente de una capacidad: número o `null` si no hay límite.
- *
- * Un valor no numérico, negativo o vacío deja la capacidad sin límite. Preferir
- * «sin límite» a «límite 0» evita apagar una función entera por una variable mal
- * escrita.
+ * Distingue cuota ausente de configuración incorrecta. Solo se admiten
+ * enteros positivos seguros: cero no significa ilimitado y una fracción no
+ * se trunca silenciosamente. No incluir valores ni secretos en errores.
  */
-function quotaFor(capability, env = process.env) {
+// CONTRATO DELICADO — Q-03: ausencia e invalidación no son equivalentes;
+// mantener el guard, el resumen y sus pruebas sincronizados.
+function quotaConfig(capability, env = process.env) {
   const raw = env[`${QUOTA_ENV_PREFIX}${String(capability).toUpperCase()}`];
-  if (raw === undefined || raw === null || raw === "") return DEFAULT_QUOTA;
-  const value = Number(raw);
-  if (!Number.isFinite(value) || value <= 0) return DEFAULT_QUOTA;
-  return Math.floor(value);
+  if (raw === undefined || raw === null || String(raw).trim() === "") {
+    return { estado: "sin_configurar", limite: DEFAULT_QUOTA };
+  }
+  const texto = String(raw).trim();
+  const value = Number(texto);
+  if (!/^\d+$/.test(texto) || !Number.isSafeInteger(value) || value <= 0) {
+    return { estado: "invalida", limite: null };
+  }
+  return { estado: "configurada", limite: value };
+}
+
+function quotaFor(capability, env = process.env) {
+  return quotaConfig(capability, env).limite;
 }
 
 /** Si el consumo ya alcanzó la cuota. Sin cuota, nunca está agotada. */
@@ -127,7 +136,8 @@ async function monthlyUsage(userId, { now = new Date() } = {}) {
       errores: row?.errores || 0,
       cuota: cuota.limite,
       restante: cuota.restante,
-      agotada: cuota.agotada
+      agotada: cuota.agotada,
+      cuotaConfigInvalida: quotaConfig(capability).estado === "invalida"
     };
   });
 }
@@ -136,6 +146,7 @@ module.exports = {
   UNITS_BY_CAPABILITY,
   QUOTA_ENV_PREFIX,
   quotaFor,
+  quotaConfig,
   quotaReached,
   recordUsage,
   monthlyUsage,

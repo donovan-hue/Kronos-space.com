@@ -74,7 +74,12 @@ router.get("/posts", async (req, res) => {
       Post.find({}).populate("author", "username displayName avatar").sort({ createdAt: -1, _id: -1 }).skip(skip).limit(limit).lean(),
       Post.countDocuments({})
     ]);
-    return res.json({ posts: posts.map((post) => normalizePost(post, req.user.id)), page, limit, total, hasMore: skip + posts.length < total });
+    return res.json({ posts: posts.map((post) => ({
+      ...normalizePost(post, req.user.id),
+      // CONTRATO DELICADO O-01/O-02: solo esta ruta de admin devuelve el
+      // estado interno; normalizePost lo omite del feed y rutas públicas.
+      moderation: { hidden: Boolean(post.moderation?.hidden), reason: post.moderation?.reason || "" }
+    })), page, limit, total, hasMore: skip + posts.length < total });
   } catch (error) {
     console.error("ADMIN_POSTS_ERROR:", error);
     return res.status(500).json({ error: "No se pudieron obtener las publicaciones." });

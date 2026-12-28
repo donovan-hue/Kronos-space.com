@@ -326,3 +326,25 @@ mongoTest("LIVE-003: identificadores inválidos y salas inexistentes responden c
     socket.disconnect();
   }
 });
+
+mongoTest("D-03: solo anfitrión consulta y levanta expulsiones de su sala", async () => {
+  const host = await register("banhost");
+  const guest = await register("banguest");
+  const outsider = await register("banother");
+  const created = await request("/api/live/rooms", { method: "POST", token: host.token, body: { title: "Prueba expulsiones", type: "audio", isPublic: true } });
+  assert.equal(created.status, 201, JSON.stringify(created.data));
+  const roomId = created.data.room._id;
+  const banned = await request(`/api/live/rooms/${roomId}/ban`, { method: "POST", token: host.token, body: { userId: guest.id } });
+  assert.equal(banned.status, 200);
+  const denied = await request(`/api/live/rooms/${roomId}/bans`, { token: outsider.token });
+  assert.equal(denied.status, 404);
+  const list = await request(`/api/live/rooms/${roomId}/bans`, { token: host.token });
+  assert.equal(list.status, 200);
+  assert.ok(list.data.bans.some((ban) => ban.userId === guest.id));
+  const notHost = await request(`/api/live/rooms/${roomId}/ban/${guest.id}`, { method: "DELETE", token: outsider.token });
+  assert.equal(notHost.status, 403);
+  const removed = await request(`/api/live/rooms/${roomId}/ban/${guest.id}`, { method: "DELETE", token: host.token });
+  assert.equal(removed.status, 200);
+  const after = await request(`/api/live/rooms/${roomId}/bans`, { token: host.token });
+  assert.equal(after.data.bans.length, 0);
+});

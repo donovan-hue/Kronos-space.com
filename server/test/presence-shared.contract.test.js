@@ -46,54 +46,67 @@ test("dos instancias se ven entre sí a través del almacén compartido", async 
   assert.equal(presence.describePresence().multiInstanceSafe, true);
 });
 
-test("el almacén de Redis usa un conjunto por persona con caducidad", async () => {
-  const llamadas = [];
+test("Redis vence cada instancia por separado y conserva otras conexiones", async () => {
+  let ahora = 0;
   const datos = new Map();
   const cliente = {
-    async sadd(clave, valor) {
-      llamadas.push(["sadd", clave, valor]);
-      if (!datos.has(clave)) datos.set(clave, new Set());
-      datos.get(clave).add(valor);
-      return 1;
+    async eval(script, numeroClaves, clave, instancia, ttl) {
+      assert.equal(numeroClaves, 1);
+      assert.match(script, /redis.call\('TIME'\)/);
+      assert.match(script, /ZREMRANGEBYSCORE/);
+      const miembros = datos.get(clave) || new Map();
+      for (const [id, vencimiento] of miembros) {
+        if (vencimiento <= ahora) miembros.delete(id);
+      }
+      if (instancia !== undefined) {
+        assert.match(script, /PEXPIRE/);
+        miembros.set(instancia, ahora + Number(ttl));
+        datos.set(clave, miembros);
+        return 1;
+      }
+      return [...miembros.keys()].sort();
     },
-    async srem(clave, valor) {
-      llamadas.push(["srem", clave, valor]);
-      datos.get(clave)?.delete(valor);
-      return 1;
-    },
-    async smembers(clave) {
-      return Array.from(datos.get(clave) || []);
-    },
-    async expire(clave, segundos) {
-      llamadas.push(["expire", clave, segundos]);
-      return 1;
-    },
-    async del(clave) {
-      llamadas.push(["del", clave]);
-      datos.delete(clave);
-      return 1;
-    },
-    async keys(patron) {
-      llamadas.push(["keys", patron]);
-      return Array.from(datos.keys());
-    }
+    async zrem(clave, instancia) { datos.get(clave)?.delete(instancia); }
   };
-
-  const almacen = crearAlmacenRedis(cliente);
+  const almacen = crearAlmacenRedis(cliente, { ttlMs: 60000 });
   await almacen.add("user-c", "instancia-1");
+  ahora = 30000;
   await almacen.add("user-c", "instancia-2");
-
-  // La caducidad se renueva en cada alta: es lo que evita fantasmas si una
-  // instancia muere sin desconectar.
-  assert.deepEqual(llamadas.filter(([op]) => op === "expire").map(([, , s]) => s), [60, 60]);
-  assert.equal((await almacen.list("user-c")).length, 2);
-
-  await almacen.remove("user-c", "instancia-1");
-  assert.deepEqual(await almacen.list("user-c"), ["instancia-2"]);
-
-  // Al quedar vacío, la clave se borra en vez de quedarse con TTL corriendo.
+  ahora = 60000;
+  assert.deepEqual(await almacen.list("user-c"), ["instancia-2"], "la renovación de otra instancia no prolonga la caída");
+  await almacen.add("user-c", "instancia-3");
   await almacen.remove("user-c", "instancia-2");
-  assert.ok(llamadas.some(([op]) => op === "del"));
+  assert.deepEqual(await almacen.list("user-c"), ["instancia-3"]);
+  ahora = 120000;
+  assert.deepEqual(await almacen.list("user-c"), []);
+});
+
+test("una conexión local no espera a la escritura asíncrona en Redis", async () => {
+  presence.resetPresence();
+  presence.configurePresence({ store: { nombre: "redis", async add() {}, async remove() {}, async list() { return []; } }, id: "local" });
+  presence.socketConnected("user-local", "socket-local");
+  assert.equal(await presence.isOnlineAsync("user-local"), true);
+});
+
+test("una baja espera al alta pendiente para no dejar una presencia fantasma", async () => {
+  presence.resetPresence();
+  let liberar;
+  let iniciar;
+  const iniciado = new Promise(resolve => { iniciar = resolve; });
+  const espera = new Promise(resolve => { liberar = resolve; });
+  const eventos = [];
+  presence.configurePresence({ store: {
+    nombre: "redis",
+    async add() { iniciar(); await espera; eventos.push("alta"); },
+    async remove() { eventos.push("baja"); },
+    async list() { return []; }
+  }, id: "local" });
+  presence.socketConnected("orden", "socket");
+  await iniciado;
+  presence.socketDisconnected("orden", "socket");
+  liberar();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(eventos, ["alta", "baja"]);
 });
 
 test("si el almacén falla, se responde con el registro local en vez de mentir", async () => {

@@ -12643,3 +12643,14 @@ a.k-media-tile {
   height: 100%;
   object-fit: cover;
 }
+
+/* Catálogo informativo de Kairos: no confundir con un checkout activo. */
+.k-kairos-plans { margin-block: 2rem; }
+.k-kairos-plans-notice { padding: 1rem; border: 1px solid var(--k-border, #dddddd); border-radius: 12px; }
+.k-kairos-plans-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 1rem; margin-block: 1rem; }
+.k-kairos-plan { padding: 1.25rem; border-radius: 16px; min-width: 0; overflow-wrap: anywhere; }
+.k-kairos-plan h3 { margin: 0 0 .5rem; }
+.k-kairos-plan-price { font-size: 1.65rem; font-weight: 700; margin-block: .5rem; }
+.k-kairos-plan-price span { font-size: .875rem; font-weight: 400; }
+.k-kairos-plan ul { padding-left: 1.2rem; line-height: 1.65; }
+.k-kairos-plans-badge { display: inline-block; padding: .35rem .7rem; border: 1px solid currentColor; border-radius: 999px; font-size: .8rem; }

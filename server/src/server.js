@@ -8,6 +8,7 @@ if (!process.env.JWT_SECRET) {
 const path = require("path");
 const fs = require("fs");
 const os = require("os");
+const { randomUUID } = require("crypto");
 const http = require("http");
 const express = require("express");
 const cors = require("cors");
@@ -316,7 +317,7 @@ const io = new Server(server, { cors: { origin: corsOrigin, credentials: true } 
 const { store: almacenPresencia } = crearAlmacenDesdeEntorno();
 presence.configurePresence({
   store: almacenPresencia,
-  id: process.env.INSTANCE_ID || `instancia-${process.pid}`
+  id: `${process.env.INSTANCE_ID || process.env.RENDER_INSTANCE_ID || "instancia"}-${randomUUID()}`
 });
 registerSocketHandlers(io);
 app.set("io", io);
@@ -424,7 +425,9 @@ async function startServer() {
   // réplica; sin ella queda el adaptador en memoria. Se monta antes de
   // escuchar para que ningún socket se conecte con el adaptador equivocado.
   adaptadorSocketIO = await montarAdaptadorSocketIO(io);
-  if (!adaptadorSocketIO.montado) {
+  if (adaptadorSocketIO.montado) {
+    console.log("SOCKET_ADAPTER: Redis conectado para eventos entre instancias");
+  } else {
     console.warn(
       `SOCKET_ADAPTER: ${adaptadorSocketIO.motivo} — el tiempo real no cruza instancias (correcto con una sola réplica)`
     );

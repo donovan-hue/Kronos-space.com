@@ -377,7 +377,10 @@ describe("KRONOS-3D · integración con pantallas", () => {
     });
     const links = screen.getAllByRole("link");
     expect(links.length).toBe(13);
-    expect(screen.queryAllByText(/Próximamente/).length).toBe(0);
+    // Las tarjetas de herramientas siguen enlazadas; el nuevo catálogo de
+    // planes sí debe advertir que todavía no permite contratación.
+    expect(container.querySelector(".k-kairos-areas").textContent).not.toMatch(/Próximamente/);
+    expect(screen.getByText(/todavía no se pueden contratar planes/)).toBeTruthy();
     expect(screen.getByRole("link", { name: /Proyectos/ }).getAttribute("href")).toBe("/projects");
     expect(screen.getByRole("link", { name: /Plantillas/ }).getAttribute("href")).toBe("/projects/plantillas");
     expect(screen.getByRole("link", { name: /Voces y música/ }).getAttribute("href")).toBe("/kairos/catalogs");

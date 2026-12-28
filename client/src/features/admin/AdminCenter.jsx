@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { getAdminOverview, getAdminUsers, updateUserRole } from "../../services/adminService";
 import { useConfirm } from "../../components/feedback/ConfirmProvider";
+import AdminPosts from "./AdminPosts";
 
 export default function AdminCenter() {
   const confirm = useConfirm();
@@ -113,6 +114,8 @@ export default function AdminCenter() {
               Buscar
             </button>
           </form>
+
+          <AdminPosts />
 
           <section className="k-search-section">
             <div className="k-section-heading">

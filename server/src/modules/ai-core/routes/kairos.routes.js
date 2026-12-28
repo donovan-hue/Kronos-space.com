@@ -5,8 +5,15 @@ const { requireUser } = require("../../../middleware/permissions");
 const { getAIProviderConfig } = require("../../../config/aiProviders");
 const { ajustesVoz } = require("../../voices/voiceSettings");
 const MusicTrack = require("../../music/MusicTrack");
+const { getKairosPlanCatalog } = require("../kairosPlans");
 
 const router = express.Router();
+
+// Solo catálogo informativo. No concede acceso, saldo ni activa pagos.
+router.get("/planes", auth, requireUser, (req, res) => {
+  res.set("Cache-Control", "no-store");
+  return res.json(getKairosPlanCatalog());
+});
 
 /* ============================================================
    KAIROS — capacidades del estudio
@@ -94,8 +101,10 @@ router.get("/capacidades", auth, requireUser, async (req, res) => {
         listo: true,
         nota: "Del estudio de la publicación: filtros y tono se aplican en el navegador."
       },
-      trabajos: { listo: true, nota: "Cola e historial de videos guardados en el servidor." },
-      biblioteca: { listo: true, nota: "Todo lo generado y publicado, con su receta." },
+      // CONTRATO O-11: el historial no es una cola del servidor. No prometer
+      // ejecución autónoma ni recetas completas sin implementarlas y probarlas.
+      trabajos: { listo: true, nota: "Historial de trabajos de video; el navegador consulta su estado. No hay cola ni reintentos propios en el servidor." },
+      biblioteca: { listo: true, nota: "Imágenes y videos generados; no incluye todas las publicaciones ni todas las recetas." },
       historial: { listo: true, nota: "Generaciones por usuario y fecha." }
     });
   } catch (error) {

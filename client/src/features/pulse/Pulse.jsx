@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Check, Minus, Plus, RefreshCw } from "lucide-react";
 import { getUser } from "../../services/authStorage";
-import { getPulseSession, markPostSeen, signalPost } from "../../services/pulseService";
+import { getMySignals, getPulseSession, markPostSeen, signalPost } from "../../services/pulseService";
 import { mediaUrl } from "../../services/mediaUrl";
 import PostMedia from "../social/components/PostMedia";
 
@@ -26,6 +26,28 @@ export default function Pulse() {
   const [error, setError] = useState("");
   const [finished, setFinished] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  const [showSignals, setShowSignals] = useState(false);
+  const [signals, setSignals] = useState([]);
+  const [signalsLoading, setSignalsLoading] = useState(false);
+  const [signalsError, setSignalsError] = useState("");
+
+  const loadSignals = useCallback(async () => {
+    setSignalsLoading(true);
+    setSignalsError("");
+    try {
+      const data = await getMySignals();
+      setSignals(Array.isArray(data) ? data : []);
+    } catch (requestError) {
+      setSignalsError(requestError?.response?.data?.error || "No se pudieron cargar tus señales.");
+    } finally {
+      setSignalsLoading(false);
+    }
+  }, []);
+
+  function toggleSignals() {
+    if (!showSignals) loadSignals();
+    setShowSignals(!showSignals);
+  }
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -79,6 +101,7 @@ export default function Pulse() {
     setError("");
     try {
       await signalPost(current._id, direction);
+      if (showSignals) loadSignals();
       await advance(false);
     } catch (requestError) {
       setError(requestError?.response?.data?.error || "No se pudo guardar la preferencia.");
@@ -94,7 +117,7 @@ export default function Pulse() {
           <p className="k-eyebrow">PULSO</p>
           <h1 id="k-pulse-title">Tu sesión finita</h1>
           <p className="k-muted">
-            Hasta 8 publicaciones sin repetir, una a la vez. Cuando termina, termina: el infinito vive en Inicio.
+            Hasta 8 publicaciones a la vez. Las que marcas como vistas no se repiten en próximas sesiones.
           </p>
         </div>
         <button type="button" className="k-button k-button-ghost" onClick={load} disabled={loading || busy}>
@@ -102,10 +125,35 @@ export default function Pulse() {
         </button>
       </header>
 
+      <section className="k-surface k-pulse-card" aria-labelledby="pulse-signals-title">
+        <h2 id="pulse-signals-title">Tus señales</h2>
+        <p className="k-muted">Los temas marcados como más se priorizan; los marcados como menos se excluyen de Pulso.</p>
+        <button type="button" className="k-button k-button-secondary" onClick={toggleSignals} aria-expanded={showSignals} aria-controls="pulse-signals-list">
+          {showSignals ? "Ocultar mis señales" : "Ver mis señales"}
+        </button>
+        {showSignals && (
+          <div id="pulse-signals-list" aria-live="polite">
+            {signalsLoading ? <p>Cargando señales...</p> : signalsError ? (
+              <div><p role="alert">{signalsError}</p><button type="button" className="k-button k-button-secondary" onClick={loadSignals}>Reintentar señales</button></div>
+            ) : signals.length === 0 ? (
+              <p className="k-muted">Aún no has guardado señales.</p>
+            ) : (
+              <ul>
+                {signals.map((item) => (
+                  <li key={item._id || `${item.direction}-${item.tag}`}>
+                    #{item.tag} · {item.direction === "more" ? "Más como esto" : item.direction === "less" ? "Menos como esto" : "Señal desconocida"}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+      </section>
+
       {(session.moreTags.length > 0 || session.lessTags.length > 0) && (
         <p className="k-muted k-pulse-signals">
-          {session.moreTags.length > 0 && <>Priorizas: {session.moreTags.map((tag) => `#${tag}`).join(", ")} · </>}
-          {session.lessTags.length > 0 && <>Excluyes: {session.lessTags.map((tag) => `#${tag}`).join(", ")}</>}
+          {session.moreTags.length > 0 && <>Al iniciar la sesión priorizabas: {session.moreTags.map((tag) => `#${tag}`).join(", ")} · </>}
+          {session.lessTags.length > 0 && <>Al iniciar la sesión excluías: {session.lessTags.map((tag) => `#${tag}`).join(", ")}</>}
         </p>
       )}
 
@@ -131,7 +179,7 @@ export default function Pulse() {
         <div className="k-surface k-pulse-card k-pulse-done">
           <Check size={26} aria-hidden="true" />
           <h2>Sesión completa</h2>
-          <p className="k-muted">Ya viste lo elegible sin repetir. Vuelve cuando quieras: seguiremos sin repetirte.</p>
+          <p className="k-muted">Terminaste esta sesión. Solo las publicaciones marcadas como vistas se excluyen de las siguientes.</p>
           <button type="button" className="k-button k-button-primary" onClick={load}>Empezar otra sesión</button>
         </div>
       ) : current ? (

@@ -14,48 +14,55 @@
  * - Sin `REDIS_URL`: memoria del proceso. Es el despliegue actual (una
  *   instancia) y sigue siendo correcto; `describePresence()` lo dice con
  *   `multiInstanceSafe: false` en lugar de presumir de algo que no hay.
- * - Con `REDIS_URL`: un conjunto por persona en Redis, donde cada elemento es
- *   una instancia y caduca sola a los 60 s. Si una instancia se cae sin
+ * - Con `REDIS_URL`: un conjunto ordenado por persona en Redis, donde cada elemento es
+ *   una instancia con vencimiento independiente a los 60 s. Si una instancia se cae sin
  *   desconectar a sus sockets, deja de contar sin quedar como fantasma.
  *
  * `ioredis` solo se carga si hay `REDIS_URL`: así un despliegue sin Redis no
- * paga ni el arranque del módulo. Si Redis no responde, la presencia vuelve a
- * la memoria local en vez de tumbar el servidor, y `describePresence().store`
- * lo refleja.
+ * paga ni el arranque del módulo. Si Redis no responde, las consultas de presencia usan la memoria local;
+ * el almacén configurado no demuestra por sí mismo que Redis esté conectado.
  */
 const { crearAlmacenEnMemoria, PRESENCE_TTL_MS } = require("./presence");
 
-const CLAVE = "kronos:presence";
+// CONTRATO DELICADO — presencia compartida: mantener vencimiento por instancia,
+// operaciones atómicas y compatibilidad de despliegue; no cambiar claves o TTL
+// sin plan de migración y pruebas con Redis real y varias réplicas (R-03).
+// Un espacio nuevo evita WRONGTYPE con los conjuntos de la versión anterior.
+// Las claves antiguas caducan solas; durante un despliegue gradual ambas
+// versiones no comparten presencia hasta que terminen de actualizarse.
+const CLAVE = "kronos:presence:v2";
 
-/**
- * Construye el almacén respaldado por Redis. `client` se inyecta para poder
- * probarlo sin un Redis de verdad; su forma es la de ioredis
- * (`sadd`, `srem`, `smembers`, `expire`, `del`).
- */
+// El reloj es el de Redis, común para todas las réplicas. Cada miembro tiene
+// su propio vencimiento; el TTL de la clave solo limpia usuarios inactivos.
+const ADD_SCRIPT = `
+local t = redis.call('TIME')
+local now = t[1] * 1000 + math.floor(t[2] / 1000)
+redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now)
+redis.call('ZADD', KEYS[1], now + tonumber(ARGV[2]), ARGV[1])
+redis.call('PEXPIRE', KEYS[1], ARGV[2])
+return 1`;
+const LIST_SCRIPT = `
+local t = redis.call('TIME')
+local now = t[1] * 1000 + math.floor(t[2] / 1000)
+redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now)
+return redis.call('ZRANGE', KEYS[1], 0, -1)`;
+
 function crearAlmacenRedis(client, { prefijo = CLAVE, ttlMs = PRESENCE_TTL_MS } = {}) {
   const clave = (userId) => `${prefijo}:${userId}`;
   return {
     nombre: "redis",
     async add(userId, instanceId) {
-      const k = clave(userId);
-      await client.sadd(k, instanceId);
-      // TTL renovado en cada latido: una instancia que deja de latir sale sola.
-      await client.expire(k, Math.ceil(ttlMs / 1000));
+      await client.eval(ADD_SCRIPT, 1, clave(userId), instanceId, ttlMs);
     },
     async remove(userId, instanceId) {
-      const k = clave(userId);
-      await client.srem(k, instanceId);
-      // Si ya no queda ninguna instancia, se borra la clave para no dejar
-      // conjuntos vacíos con TTL corriendo.
-      const restantes = await client.smembers(k);
-      if (!restantes || restantes.length === 0) await client.del(k);
+      // ZREM elimina la clave cuando queda vacía, sin carrera con otra alta.
+      await client.zrem(clave(userId), instanceId);
     },
     async list(userId) {
-      const miembros = await client.smembers(clave(userId));
+      const miembros = await client.eval(LIST_SCRIPT, 1, clave(userId));
       return Array.isArray(miembros) ? miembros : [];
     },
     async clear() {
-      // Solo las claves de presencia, nunca la base entera.
       const claves = await client.keys(`${prefijo}:*`);
       if (Array.isArray(claves) && claves.length) await client.del(...claves);
     }

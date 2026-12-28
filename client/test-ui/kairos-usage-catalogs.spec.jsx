@@ -163,6 +163,14 @@ test("con cuota, el consumo se lee como «N de M» y dice cuánto queda", async 
   expect(screen.queryByText(/de 12/)).toBeNull();
 });
 
+test("una cuota mal configurada se muestra como suspendida, no como ilimitada", async () => {
+  ai.getAiUsage.mockResolvedValueOnce({ desde: "", capacidades: [
+    { capability: "image", units: 2, unit: "imágenes", cuota: null, cuotaConfigInvalida: true }
+  ] });
+  montar(<AiUsagePanel />);
+  expect(await screen.findByText(/cuota no disponible por configuración; generación suspendida/)).toBeTruthy();
+});
+
 test("una capacidad agotada se marca y no se disfraza de consumo normal", async () => {
   ai.getAiUsage.mockResolvedValueOnce({
     desde: "2026-11-01T00:00:00.000Z",

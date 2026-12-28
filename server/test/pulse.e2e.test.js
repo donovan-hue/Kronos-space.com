@@ -190,6 +190,7 @@ mongoTest("pulso: las señales more priorizan y less excluyen", async () => {
   await createPost(author.token, { content: "Relleno sin tema" });
   const arte = await createPost(author.token, { content: "Obra nueva #arte" });
   await createPost(author.token, { content: "Otra obra #arte" });
+  await createPost(author.token, { content: "Mixta #arte #comida" });
   const comida = await createPost(author.token, { content: "Receta #comida" });
 
   const less = await request("/api/pulse/signal", {
@@ -218,6 +219,7 @@ mongoTest("pulso: las señales more priorizan y less excluyen", async () => {
   const has = (needle) => contents.some((content) => content.includes(needle));
   assert.ok(has("Obra nueva"), "lo marcado como more sigue presente");
   assert.ok(!has("Receta"), "lo marcado como less queda fuera");
+  assert.ok(!has("Mixta"), "una señal more no anula una exclusión less");
   // Prioridad real: el tema marcado como more encabeza la sesión.
   const firstArte = contents.findIndex((content) => content.includes("#arte"));
   const firstResto = contents.findIndex((content) => !content.includes("#arte"));

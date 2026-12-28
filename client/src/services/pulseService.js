@@ -19,5 +19,6 @@ export async function signalPost(postId, direction) {
 
 export async function getMySignals() {
   const { data } = await api.get("/pulse/signals");
-  return data?.signals || [];
+  if (!Array.isArray(data?.signals)) throw new Error("INVALID_PULSE_SIGNALS_RESPONSE");
+  return data.signals;
 }

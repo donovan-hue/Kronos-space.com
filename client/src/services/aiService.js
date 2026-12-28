@@ -70,13 +70,22 @@ export function getVideoJob(id) {
 
 export const getVideoStatus = getVideoJob;
 
+export async function getVideoControls() {
+  const { data } = await api.get("/ai/videos/controls");
+  return data;
+}
+
 export async function generateVideo(payload = {}) {
   const prompt = clean(payload.prompt, 4000);
   if (!prompt) throw new Error("El prompt de video es obligatorio");
   const { data } = await api.post("/ai/videos/generate", {
     prompt,
     negativePrompt: clean(payload.negativePrompt, 2000),
-    style: clean(payload.style, 80)
+    style: clean(payload.style, 80),
+    ...(payload.duration !== undefined ? { duration: payload.duration } : {}),
+    ...(payload.aspectRatio !== undefined ? { aspectRatio: payload.aspectRatio } : {}),
+    ...(payload.seed !== undefined ? { seed: payload.seed } : {}),
+    ...(payload.model !== undefined ? { model: payload.model } : {})
   }, { timeout: AI_TIMEOUT_MS.video });
   return data;
 }

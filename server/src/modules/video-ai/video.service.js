@@ -47,12 +47,15 @@ function readProviderResult(data) {
   };
 }
 
-function providerRequestBody({ prompt, negativePrompt, style, model }) {
+function providerRequestBody({ prompt, negativePrompt, style, model, duration, aspectRatio, seed }) {
   return {
     model,
     prompt,
     ...(negativePrompt ? { negativePrompt } : {}),
-    ...(style ? { style } : {})
+    ...(style ? { style } : {}),
+    ...(duration !== undefined ? { duration } : {}),
+    ...(aspectRatio !== undefined ? { aspectRatio } : {}),
+    ...(seed !== undefined ? { seed } : {})
   };
 }
 
@@ -104,7 +107,7 @@ function mapVideoHttpStatus(status) {
 }
 
 /** Creates a provider job without pretending that an asynchronous provider is complete. */
-async function createVideoJob({ prompt, negativePrompt = "", style = "" }) {
+async function createVideoJob({ prompt, negativePrompt = "", style = "", duration, aspectRatio, seed, model }) {
   const controls = normalizeControls({ prompt, negativePrompt, style });
   const provider = getAIProviderConfig("video");
 
@@ -117,7 +120,7 @@ async function createVideoJob({ prompt, negativePrompt = "", style = "" }) {
   try {
     const data = await requestProvider(provider.endpoint, {
       apiKey: provider.apiKey,
-      body: providerRequestBody({ ...controls, model: provider.model })
+      body: providerRequestBody({ ...controls, model: model || provider.model, duration, aspectRatio, seed })
     });
     const result = readProviderResult(data);
 

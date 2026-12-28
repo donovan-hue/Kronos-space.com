@@ -15,7 +15,7 @@ vi.mock("../src/services/liveService", () => ({
   // porque `Live.jsx` los importa: sin ellos el módulo simulado no existe y la
   // pantalla ni monta.
   heartbeatLiveRoom: vi.fn(() => Promise.resolve({})), getLiveChat: vi.fn(() => Promise.resolve([])),
-  sendLiveChat: vi.fn(), banFromLiveRoom: vi.fn(), unbanFromLiveRoom: vi.fn()
+  sendLiveChat: vi.fn(), banFromLiveRoom: vi.fn(), unbanFromLiveRoom: vi.fn(), getLiveBans: vi.fn()
 }));
 vi.mock("../src/services/authStorage", () => ({ getUser: () => ({ _id: "owner" }), getToken: () => "test-token" }));
 vi.mock("../src/services/socket", () => ({ connectSocket: vi.fn(), getSocket: vi.fn() }));
@@ -67,6 +67,8 @@ beforeEach(() => {
   service.joinLiveRoom.mockResolvedValue({ ok: true });
   service.endLiveRoom.mockResolvedValue({ ok: true });
   service.leaveLiveRoom.mockResolvedValue({ ok: true });
+  service.getLiveBans.mockResolvedValue([]);
+  service.unbanFromLiveRoom.mockResolvedValue({ unbanned: true });
 });
 afterEach(() => {
   cleanup();
@@ -282,4 +284,37 @@ test("un enlace /live?room=<id> ofrece entrar a esa sala, no a la lista", async 
   // No entra sola: pide permiso antes de encender cámara o micrófono.
   expect(devices.getUserMedia).not.toHaveBeenCalled();
   expect(screen.getByRole("button", { name: "Entrar" })).toBeTruthy();
+});
+
+// CONTRATO DELICADO D-03: solo el anfitrión puede ver y levantar expulsiones.
+test("el anfitrión puede revisar y levantar una expulsión", async () => {
+  service.getLiveBans.mockResolvedValue([{ userId: "user-b", username: "ana", displayName: "Ana" }]);
+  await create("audio");
+  fireEvent.click(await screen.findByRole("button", { name: "Ver expulsiones" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Levantar expulsión de Ana" }));
+  await waitFor(() => expect(service.unbanFromLiveRoom).toHaveBeenCalledWith("room-real", "user-b"));
+  expect(await screen.findByText("No hay personas expulsadas.")).toBeTruthy();
+  expect(screen.getByText(/En una sala privada aún se necesita invitación/)).toBeTruthy();
+});
+
+test("un invitado no ve controles de expulsiones", async () => {
+  service.getLiveRooms.mockResolvedValue({ rooms: [room("audio", "another-owner")] });
+  render(<MemoryRouter><Live /></MemoryRouter>);
+  fireEvent.click(await screen.findByRole("button", { name: "Entrar", exact: true }));
+  await screen.findByRole("button", { name: "Salir", exact: true });
+  expect(screen.queryByRole("button", { name: "Ver expulsiones" })).toBeNull();
+  expect(service.getLiveBans).not.toHaveBeenCalled();
+});
+
+test("errores al cargar y levantar expulsiones permiten reintentar sin fingir éxito", async () => {
+  service.getLiveBans.mockRejectedValueOnce(new Error("Lista no disponible"))
+    .mockResolvedValue([{ userId: "user-b", username: "ana", displayName: "Ana" }]);
+  service.unbanFromLiveRoom.mockRejectedValueOnce(new Error("No se pudo levantar"));
+  await create("audio");
+  fireEvent.click(await screen.findByRole("button", { name: "Ver expulsiones" }));
+  expect(await screen.findByText("Lista no disponible")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Reintentar expulsiones" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Levantar expulsión de Ana" }));
+  expect(await screen.findByText("No se pudo levantar")).toBeTruthy();
+  expect(screen.queryByText("No hay personas expulsadas.")).toBeNull();
 });

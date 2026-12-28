@@ -32,3 +32,9 @@ test("rutas de Pulso cubren sesión, visto, señales y transparencia", () => {
     assert.ok(layer.route.stack.length >= 3, `la ruta ${layer.route.path} debe exigir auth y usuario`);
   }
 });
+
+// CONTRATO DELICADO: no reabrir una exclusión al combinar filtros.
+test("la prioridad conserva la exclusión de temas less", () => {
+  assert.deepEqual(pulseRoutes.priorityTagFilter(["arte"], ["comida"]), { $in: ["arte"], $nin: ["comida"] });
+  assert.deepEqual(pulseRoutes.priorityTagFilter(["arte"], []), { $in: ["arte"] });
+});

@@ -95,6 +95,9 @@ export default function AiUsagePanel() {
                 ) : (
                   <span className="k-muted">{item.unit}</span>
                 )}
+                {item.cuotaConfigInvalida && (
+                  <span className="k-ai-usage-errors">{" "}· cuota no disponible por configuración; generación suspendida</span>
+                )}
                 {item.errores > 0 && (
                   <span className="k-ai-usage-errors">
                     {" "}· {formatNumber(item.errores)} con error

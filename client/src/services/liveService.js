@@ -124,3 +124,10 @@ export async function unbanFromLiveRoom(roomId, userId) {
   const { data } = await api.delete(`/live/rooms/${roomId}/ban/${userId}`);
   return data;
 }
+
+/** Lista privada para el anfitrión; no equivale a una lista de participantes. */
+export async function getLiveBans(roomId) {
+  const { data } = await api.get(`/live/rooms/${roomId}/bans`);
+  if (!Array.isArray(data?.bans)) throw new Error("Respuesta inválida al consultar expulsiones");
+  return data.bans;
+}

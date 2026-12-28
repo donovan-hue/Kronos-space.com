@@ -14,7 +14,9 @@ import {
   heartbeatLiveRoom,
   getLiveChat,
   sendLiveChat,
-  banFromLiveRoom
+  banFromLiveRoom,
+  unbanFromLiveRoom,
+  getLiveBans
 } from "../../services/liveService";
 import { connectSocket, getSocket } from "../../services/socket";
 import EmptyState from "../../components/ui/EmptyState";
@@ -97,6 +99,11 @@ export default function Live() {
   // Expulsión: la UI solo la ofrece al anfitrión, pero la puerta la cierra el
   // servidor por HTTP y por socket.
   const [banTarget, setBanTarget] = useState("");
+  const [bans, setBans] = useState([]);
+  const [showBans, setShowBans] = useState(false);
+  const [bansLoading, setBansLoading] = useState(false);
+  const [bansError, setBansError] = useState("");
+  const [unbanning, setUnbanning] = useState("");
   // Denunciar la sala desde dentro (bloque 1.5). El servidor solo acepta
   // salas que el denunciante puede ver, y devuelve el mismo 404 si no.
   const [reportandoSala, setReportandoSala] = useState(false);
@@ -662,6 +669,47 @@ export default function Live() {
     }
   }
 
+  // CONTRATO DELICADO D-03: la lista es privada del anfitrión y no debe
+  // mostrar datos de otra sala cuando una petición termina tarde.
+  async function loadBans(roomId) {
+    setBansLoading(true);
+    setBansError("");
+    try {
+      const data = await getLiveBans(roomId);
+      if (String(activeRef.current?._id) === String(roomId)) setBans(data);
+    } catch (requestError) {
+      if (String(activeRef.current?._id) === String(roomId)) setBansError(errorMessage(requestError, "No se pudieron cargar las expulsiones."));
+    } finally {
+      if (String(activeRef.current?._id) === String(roomId)) setBansLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    setShowBans(false);
+    setBans([]);
+    setBansLoading(false);
+    setBansError("");
+    setUnbanning("");
+  }, [active?._id]);
+
+  async function levantarExpulsion(userId) {
+    const roomId = active?._id;
+    if (!roomId || !userId || unbanning) return;
+    setUnbanning(userId);
+    setBansError("");
+    try {
+      await unbanFromLiveRoom(roomId, userId);
+      if (String(activeRef.current?._id) === String(roomId)) {
+        setBans((current) => current.filter((item) => item.userId !== userId));
+        setNotice("Expulsión levantada. En una sala privada aún se necesita invitación.");
+      }
+    } catch (requestError) {
+      if (String(activeRef.current?._id) === String(roomId)) setBansError(errorMessage(requestError, "No se pudo levantar la expulsión."));
+    } finally {
+      if (String(activeRef.current?._id) === String(roomId)) setUnbanning("");
+    }
+  }
+
   async function expulsar() {
     const userId = banTarget.trim();
     if (!userId || !active?._id) return;
@@ -670,6 +718,7 @@ export default function Live() {
       await banFromLiveRoom(active._id, userId);
       setBanTarget("");
       setNotice("Participante expulsado.");
+      if (showBans) void loadBans(active._id);
     } catch (requestError) {
       setError(requestError.response?.data?.error || "No se pudo expulsar.");
     } finally {
@@ -779,6 +828,25 @@ export default function Live() {
               <button type="button" className="k-button k-button-ghost" onClick={expulsar} disabled={busy === "ban" || !banTarget.trim()}>
                 {busy === "ban" ? "Expulsando…" : "Expulsar"}
               </button>
+              <button type="button" className="k-button k-button-secondary" aria-expanded={showBans} onClick={() => { if (!showBans) void loadBans(active._id); setShowBans(!showBans); }}>
+                {showBans ? "Ocultar expulsiones" : "Ver expulsiones"}
+              </button>
+              {showBans && (
+                <div aria-label="Expulsiones de la sala">
+                  {bansLoading ? <p role="status">Cargando expulsiones…</p> : bansError ? (
+                    <div><p role="alert">{bansError}</p><button type="button" onClick={() => loadBans(active._id)}>Reintentar expulsiones</button></div>
+                  ) : bans.length === 0 ? <p>No hay personas expulsadas.</p> : (
+                    <ul>{bans.map((ban) => (
+                      <li key={ban.userId}>
+                        <span>{ban.displayName || ban.username || ban.userId}{ban.username && ban.displayName ? ` (@${ban.username})` : ""}</span>{" "}
+                        <button type="button" className="k-button k-button-ghost" disabled={Boolean(unbanning)} onClick={() => levantarExpulsion(ban.userId)}>
+                          {unbanning === ban.userId ? "Levantando…" : `Levantar expulsión de ${ban.displayName || ban.username || ban.userId}`}
+                        </button>
+                      </li>
+                    ))}</ul>
+                  )}
+                </div>
+              )}
             </div>
           )}
 

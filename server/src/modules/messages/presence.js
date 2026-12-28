@@ -26,6 +26,18 @@
  * fantasma en línea para siempre.
  */
 const onlineSockets = new Map(); // userId (string) -> Set<socketId>
+const operacionesPendientes = new Map();
+
+// Ordena altas, latidos y bajas por usuario para evitar presencias fantasma.
+function encolarOperacion(key, operacion) {
+  const anterior = operacionesPendientes.get(key) || Promise.resolve();
+  const actual = anterior.catch(() => {}).then(operacion).catch(() => {});
+  operacionesPendientes.set(key, actual);
+  actual.finally(() => {
+    if (operacionesPendientes.get(key) === actual) operacionesPendientes.delete(key);
+  });
+  return actual;
+}
 
 /** Milisegundos que sobrevive la marca de una instancia sin refrescarse. */
 const PRESENCE_TTL_MS = 60 * 1000;
@@ -123,7 +135,9 @@ function socketConnected(userId, socketId) {
   if (first) {
     // No se espera la promesa: si el almacén falla, la presencia local sigue
     // siendo correcta y el fallo no puede tumbar una conexión.
-    Promise.resolve(almacenCompartido.add(key, instanciaActual)).catch(() => {});
+    const store = almacenCompartido;
+    const id = instanciaActual;
+    encolarOperacion(key, () => store.add(key, id));
   }
 
   return first;
@@ -135,9 +149,11 @@ function socketConnected(userId, socketId) {
  * caduca a los 60 s aunque la persona siga conectada.
  */
 async function refreshPresence() {
+  const store = almacenCompartido;
+  const id = instanciaActual;
   await Promise.all(
     Array.from(onlineSockets.keys()).map((key) =>
-      Promise.resolve(almacenCompartido.add(key, instanciaActual)).catch(() => {})
+      encolarOperacion(key, () => store.add(key, id))
     )
   );
   return onlineSockets.size;
@@ -158,7 +174,9 @@ function socketDisconnected(userId, socketId) {
     onlineSockets.delete(key);
     // Solo se retira esta instancia: si la persona sigue abierta en otra, su
     // marca se queda y `isOnline` la ve.
-    Promise.resolve(almacenCompartido.remove(key, instanciaActual)).catch(() => {});
+    const store = almacenCompartido;
+    const id = instanciaActual;
+    encolarOperacion(key, () => store.remove(key, id));
     return true;
   }
 
@@ -172,6 +190,8 @@ function socketDisconnected(userId, socketId) {
  */
 async function isOnlineAsync(userId) {
   const key = toKey(userId);
+  // La escritura compartida es asíncrona: la conexión local ya es definitiva.
+  if (onlineSockets.get(key)?.size) return true;
   try {
     const instancias = await almacenCompartido.list(key);
     if (instancias.length > 0) return true;

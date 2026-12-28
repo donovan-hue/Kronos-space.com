@@ -11,6 +11,7 @@ import * as ai from "../src/services/aiService";
 
 vi.mock("../src/services/aiService", () => ({
   generateVideo: vi.fn(),
+  getVideoControls: vi.fn(),
   getVideoHistory: vi.fn(),
   getVideoJob: vi.fn(),
 }));
@@ -22,6 +23,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   ai.getVideoHistory.mockResolvedValue({ generations: [] });
   ai.getVideoJob.mockResolvedValue({ generation: {} });
+  ai.getVideoControls.mockResolvedValue({ configured: false, controls: { durations: [], aspectRatios: [], models: [], seed: false } });
   ai.generateVideo.mockResolvedValue({
     generation: { _id: "job-1", status: "queued", progress: 0 },
     message: "En cola"
@@ -129,4 +131,16 @@ test("generador de video envía los controles avanzados soportados por el backen
     negativePrompt: "texto ilegible",
     style: "documental"
   }));
+});
+
+test("video ofrece y envía solo controles habilitados por el servidor", async () => {
+  ai.getVideoControls.mockResolvedValue({ configured: true, controls: { durations: [4, 8, 12], aspectRatios: ["9:16", "1:1", "16:9"], models: ["modelo-a"], seed: true, maxSeed: 2147483647 } });
+  withProviders(<VideoGenerator />);
+  fireEvent.change(await screen.findByLabelText("Duración"), { target: { value: "8" } });
+  fireEvent.change(screen.getByLabelText("Encuadre"), { target: { value: "9:16" } });
+  fireEvent.change(screen.getByLabelText("Semilla (opcional)"), { target: { value: "0" } });
+  fireEvent.change(screen.getByLabelText("Modelo de video"), { target: { value: "modelo-a" } });
+  fireEvent.change(screen.getByLabelText("Prompt"), { target: { value: "Una órbita" } });
+  fireEvent.click(screen.getByRole("button", { name: "Generar video" }));
+  await waitFor(() => expect(ai.generateVideo).toHaveBeenCalledWith({ prompt: "Una órbita", negativePrompt: "", style: "", duration: 8, aspectRatio: "9:16", seed: 0, model: "modelo-a" }));
 });

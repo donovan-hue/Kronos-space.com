@@ -40,6 +40,7 @@ beforeEach(() => {
   pulseService.getPulseSession.mockResolvedValue(session([post()]));
   pulseService.markPostSeen.mockResolvedValue({ seen: true });
   pulseService.signalPost.mockResolvedValue({ signaled: true, tags: ["arte"], direction: "more" });
+  pulseService.getMySignals.mockResolvedValue([]);
 });
 
 afterEach(() => cleanup());
@@ -140,4 +141,33 @@ test("una nueva sesión fallida no reutiliza el estado de éxito de la anterior"
   fireEvent.click(screen.getByRole("button", { name: "Empezar otra sesión" }));
   expect(await screen.findByRole("heading", { name: "No se pudo cargar la sesión" })).toBeTruthy();
   expect(screen.queryByRole("heading", { name: "Sesión completa" })).toBeNull();
+});
+
+// D-04: no sustituir el historial real por las etiquetas de la sesión.
+test("muestra señales guardadas de ambas direcciones y permite ocultarlas", async () => {
+  pulseService.getMySignals.mockResolvedValue([{ _id: "1", tag: "arte", direction: "more" }, { _id: "2", tag: "comida", direction: "less" }]);
+  render(<MemoryRouter><Pulse /></MemoryRouter>);
+  fireEvent.click(screen.getByRole("button", { name: "Ver mis señales" }));
+  expect(await screen.findByText("#arte · Más como esto")).toBeTruthy();
+  expect(screen.getByText("#comida · Menos como esto")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Ocultar mis señales" }));
+  expect(screen.queryByText("#arte · Más como esto")).toBeNull();
+});
+
+test("cuando no hay señales lo explica y ante error ofrece reintento", async () => {
+  pulseService.getMySignals.mockRejectedValueOnce(new Error("sin conexión")).mockResolvedValueOnce([]);
+  render(<MemoryRouter><Pulse /></MemoryRouter>);
+  fireEvent.click(screen.getByRole("button", { name: "Ver mis señales" }));
+  expect(await screen.findByText("No se pudieron cargar tus señales.")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Reintentar señales" }));
+  expect(await screen.findByText("Aún no has guardado señales.")).toBeTruthy();
+});
+
+test("actualiza las señales visibles después de guardar una preferencia", async () => {
+  pulseService.getMySignals.mockResolvedValueOnce([]).mockResolvedValueOnce([{ _id: "1", tag: "arte", direction: "more" }]);
+  render(<MemoryRouter><Pulse /></MemoryRouter>);
+  fireEvent.click(screen.getByRole("button", { name: "Ver mis señales" }));
+  await screen.findByText("Aún no has guardado señales.");
+  fireEvent.click(await screen.findByRole("button", { name: /Más como esto/ }));
+  expect(await screen.findByText("#arte · Más como esto")).toBeTruthy();
 });

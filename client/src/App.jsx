@@ -35,7 +35,6 @@ const PostDetail = lazy(() => import("./features/social/PostDetail"));
 const SavedPosts = lazy(() => import("./features/social/SavedPosts"));
 const UserSearch = lazy(() => import("./features/users/UserSearch"));
 const Profile = lazy(() => import("./features/users/Profile"));
-const ProfileByUsername = lazy(() => import("./features/users/ProfileByUsername"));
 const Messages = lazy(() => import("./features/messages/Messages"));
 const Conversations = lazy(() => import("./features/messages/Conversations"));
 const Notifications = lazy(() => import("./features/notifications/Notifications"));
@@ -174,7 +173,10 @@ function AppContent() {
           <Route path="/post/:id" element={<PostDetail />} />
           <Route path="/saved" element={<SavedPosts />} />
           <Route path="/profile" element={<Profile />} />
-          <Route path="/profile/:username" element={<ProfileByUsername />} />
+          {/* Perfil por @usuario: la misma pantalla resuelve `username` o `id`
+              (el alias `/users/:id` redirige aquí), así que no hay un archivo
+              puente de tres líneas que mantener. */}
+          <Route path="/profile/:username" element={<Profile />} />
           <Route path="/messages" element={<Messages />} />
           <Route path="/messages/:userId" element={<Messages />} />
           <Route path="/conversations" element={<Conversations />} />

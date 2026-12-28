@@ -67,7 +67,14 @@ export default function PostMoreMenu({
   }
 
   return (
-    <details className="k-post-menu">
+    <details
+      className="k-post-menu"
+      onToggle={(event) => {
+        if (!event.currentTarget.open) return;
+        const menu = event.currentTarget.querySelector('[role="menu"]');
+        menu?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+      }}
+    >
       <summary aria-label="Más opciones de la publicación">
         <span aria-hidden="true">⋯</span>
       </summary>

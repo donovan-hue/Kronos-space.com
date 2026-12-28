@@ -94,7 +94,7 @@ for (const width of [320, 390, 1440]) {
     await page.goto('/settings');
     await expect(page.locator('.k-settings-disclosure')).toHaveCount(6);
     await expect(page.locator('.k-settings-disclosure[open]')).toHaveCount(0);
-    const experience = page.locator('details').filter({ has: page.locator('summary', { hasText: 'Notificaciones y apariencia' }) });
+    const experience = page.locator('details').filter({ has: page.locator('summary', { hasText: 'Avisos y apariencia' }) });
     await experience.locator('summary').click();
     await expect(experience.getByRole('checkbox').first()).toBeVisible();
     await experience.locator('summary').click();

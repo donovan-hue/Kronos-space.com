@@ -99,3 +99,23 @@ export async function voteStoryPoll(storyId, index, option) {
   const { data } = await api.post(`/stories/${storyId}/stickers/${index}/vote`, { option });
   return data?.sticker || null;
 }
+
+export async function reactToStory(storyId, emoji) {
+  const { data } = await api.post(`/stories/${storyId}/react`, { emoji });
+  return data;
+}
+
+export async function commentOnStory(storyId, text) {
+  const { data } = await api.post(`/stories/${storyId}/comment`, { text });
+  return data;
+}
+
+export async function getStoryComments(storyId) {
+  const { data } = await api.get(`/stories/${storyId}/comments`);
+  return data?.comments || [];
+}
+
+export async function setStoryInteractions(storyId, type) {
+  const { data } = await api.patch(`/stories/${storyId}/interactions`, { type });
+  return data;
+}

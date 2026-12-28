@@ -311,7 +311,9 @@ test("031: las cinco rutas facturables anotan consumo y hay resumen del mes", ()
   // La ruta de resumen existe, exige sesión y devuelve el desglose.
   const chat = fuente("src/modules/ai-core/routes/chat.routes.js");
   assert.match(chat, /router\.get\("\/usage", auth, requireUser/);
-  assert.match(chat, /monthlyUsage\(req\.user\.id\)/);
+  // Paso 3: el resumen usa la cuota del plan del usuario, no una cifra global.
+  assert.match(chat, /monthlyUsage\(req\.user\.id, \{ plan \}\)/);
+  assert.match(chat, /normalizePlan\(usuario\?\.\plan\)/);
 
   // Se borra con la cuenta, como el resto de datos del usuario.
   const usuarios = fuente("src/modules/users/users.routes.js");

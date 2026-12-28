@@ -110,7 +110,12 @@ test("rutas de historias cubren bandeja, creación, archivo, vistas, respuestas 
     "/:storyId/stickers/:index/vote",
     "/:storyId/views",
     "/:storyId/reply",
-    "/:storyId/replies"
+    "/:storyId/replies",
+    // Reacciones, comentarios y quién puede interactuar (historias).
+    "/:storyId/react",
+    "/:storyId/comment",
+    "/:storyId/comments",
+    "/:storyId/interactions"
   ]);
   for (const layer of storiesRouter.stack.filter((item) => item.route)) {
     assert.ok(layer.route.stack.length >= 3, `la ruta ${layer.route.path} debe exigir auth y usuario`);

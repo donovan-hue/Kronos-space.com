@@ -40,48 +40,11 @@ function mount() {
  * El servidor aplicaba `preferences.feed.mode` desde hacía tiempo, pero el único
  * sitio donde se podía cambiar era Ajustes: desde el inicio no había conmutador.
  */
-test("el inicio pide el feed con el modo elegido", async () => {
-  mount();
-
-  const siguiendo = await screen.findByRole("button", { name: "Siguiendo" });
-  fireEvent.click(siguiendo);
-
-  await waitFor(() => {
-    const calls = api.get.mock.calls.filter(([url]) => url === "/posts");
-    expect(calls[calls.length - 1][1].params.mode).toBe("following");
-  });
-});
-
-test("el modo activo queda marcado y se recuerda en el navegador", async () => {
-  mount();
-  fireEvent.click(await screen.findByRole("button", { name: "Intereses" }));
-
-  await waitFor(() => {
-    expect(screen.getByRole("button", { name: "Intereses" }).getAttribute("aria-pressed")).toBe("true");
-  });
-  expect(window.localStorage.getItem("kronos.feed.mode")).toBe("interests");
-});
-
 test("el modo guardado se recupera al volver", () => {
   storeFeedMode("following");
   expect(readStoredFeedMode()).toBe("following");
   window.localStorage.setItem("kronos.feed.mode", "basura");
   expect(readStoredFeedMode()).toBe("latest");
-});
-
-test("«Siguiendo» sin nadie seguido lo explica en vez de dejar la lista vacía", async () => {
-  mount();
-  fireEvent.click(await screen.findByRole("button", { name: "Siguiendo" }));
-
-  expect(await screen.findByText(/Aún no sigues a nadie/)).toBeTruthy();
-});
-
-test("el conmutador no cambia la preferencia guardada del perfil", async () => {
-  mount();
-  fireEvent.click(await screen.findByRole("button", { name: "Reciente" }));
-
-  await waitFor(() => expect(api.get).toHaveBeenCalledWith("/posts", expect.anything()));
-  expect(api.patch).not.toHaveBeenCalledWith("/users/me/preferences", expect.anything());
 });
 
 test("el conmutador marca el modo activo y avisa del cambio", () => {

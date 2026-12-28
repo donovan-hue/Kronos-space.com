@@ -124,7 +124,7 @@ test("Ajustes aplica la apariencia del perfil al cargar", async () => {
 test("cambiar la apariencia la aplica al instante y la guarda", async () => {
   render(<MemoryRouter><Settings onLogout={vi.fn()} /></MemoryRouter>);
   await screen.findByText("Configuración");
-  fireEvent.click(screen.getByText("Notificaciones y apariencia"));
+  fireEvent.click(screen.getByText("Avisos y apariencia"));
 
   fireEvent.click(screen.getByRole("radio", { name: /^Claro/ }));
 
@@ -139,7 +139,7 @@ test("si el guardado de apariencia falla, el tema vuelve atrás", async () => {
 
   render(<MemoryRouter><Settings onLogout={vi.fn()} /></MemoryRouter>);
   await screen.findByText("Configuración");
-  fireEvent.click(screen.getByText("Notificaciones y apariencia"));
+  fireEvent.click(screen.getByText("Avisos y apariencia"));
   fireEvent.click(screen.getByRole("radio", { name: /^Claro/ }));
 
   expect(await screen.findByText("No se pudo guardar")).toBeTruthy();

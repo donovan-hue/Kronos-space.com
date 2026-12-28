@@ -182,7 +182,8 @@ test("el creador sube la media real y publica con audiencia de círculo", async 
       // Bloque 1.3: la historia puede llevar stickers y música. Aquí no se
       // eligió ninguno, así que viaja la lista vacía y ninguna pista.
       stickers: [],
-      audience: { type: "circle", circleId: "circle-1" }
+      audience: { type: "circle", circleId: "circle-1" },
+      interactions: "everyone"
     })
   );
 });

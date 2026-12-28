@@ -304,7 +304,7 @@ export default function Settings({ onLogout }) {
       {user && (
         <div className="k-settings-grid">
           <details className="k-surface k-settings-section k-settings-disclosure">
-        <summary><span>Cuenta</span><small>{user.displayName || user.username} · Correo y verificación</small></summary>
+        <summary><span>Tu cuenta</span><small>{user.displayName || user.username} · Correo y contraseña</small></summary>
             <p>@{user.username}</p>
             <p>
               {user.email}{" "}
@@ -350,7 +350,7 @@ export default function Settings({ onLogout }) {
       )}
 
       <details id="privacy" className="k-surface k-settings-section k-settings-disclosure" open={privacyOpen} onToggle={event => setPrivacyOpen(event.currentTarget.open)}>
-        <summary><span>Privacidad y datos</span><small>Visibilidad del perfil, audiencias y exportación</small></summary>
+        <summary><span>Tu perfil, datos y seguridad</span><small>Quién ve tu perfil y tus publicaciones, y tus datos</small></summary>
         {user && <ProfilePrivacy embedded initialUser={user} />}
         <div className="k-settings-subsection">
           <h3>Audiencia de tus publicaciones</h3>
@@ -451,7 +451,7 @@ export default function Settings({ onLogout }) {
       </details>
 
       <details className="k-surface k-settings-section k-settings-disclosure">
-        <summary><span>Notificaciones y apariencia</span><small>Avisos, idioma y tema</small></summary>
+        <summary><span>Avisos y apariencia</span><small>Qué te avisamos, idioma y tema</small></summary>
         <div className="k-privacy-options">
           <label>
             <input
@@ -566,7 +566,7 @@ export default function Settings({ onLogout }) {
       </details>
 
       <details className="k-surface k-settings-section k-feed-preferences-settings k-settings-disclosure">
-        <summary><span>Publicaciones e inicio</span><small>Contenido, orden del feed e intereses</small></summary>
+        <summary><span>Lo que ves en tu inicio</span><small>Orden del feed e intereses</small></summary>
         <p className="k-muted">Elige si quieres ver lo más reciente, solo a quienes sigues o publicaciones relacionadas con tus intereses. Cada publicación puede explicar por qué aparece.</p>
         <fieldset className="k-content-choice" disabled={savingPreferences}>
           <legend>Qué quieres ver</legend>
@@ -617,7 +617,7 @@ export default function Settings({ onLogout }) {
       </details>
 
       <details className="k-surface k-settings-section k-ai-personality-settings k-settings-disclosure">
-        <summary><span>Asistente de IA</span><small>Personalidad y tono de las respuestas</small></summary>
+        <summary><span>Kairos (IA)</span><small>Personalidad de Kairos</small></summary>
         <p className="k-muted">El tono se conserva en tus conversaciones y traducciones. No cambia la precisión ni la seguridad.</p>
         <div className="k-personality-grid" role="radiogroup" aria-label="Personalidad de Kairos AI">
           {AI_PERSONALITIES.map((personality) => (
@@ -643,7 +643,7 @@ export default function Settings({ onLogout }) {
       </details>
 
       <details className="k-surface k-settings-section k-settings-disclosure">
-        <summary><span>Seguridad y dispositivos</span><small>Sesiones activas y cierre de accesos</small></summary>
+        <summary><span>Seguridad y sesiones</span><small>Sesiones activas y cierre de accesos</small></summary>
         <p className="k-muted">Cierra dispositivos que no reconozcas. Al revocar una sesión, su access token también deja de funcionar.</p>
         <div className="k-session-list">
           {sessions.length === 0 ? (

@@ -1,5 +1,5 @@
 import { createPortal } from "react-dom";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AtSign, ChevronDown, ChevronUp, Globe2, Hash, HelpCircle, ImagePlus, MapPin, Music, Smile, Type, X } from "lucide-react";
 import { uploadMedia } from "../../../services/postsService";
 import { createStory } from "../../../services/storiesService";
@@ -152,6 +152,7 @@ export default function StoryCreator({ open, onClose, onCreated }) {
   const [errorLugar, setErrorLugar] = useState("");
   const [miUbicacion, setMiUbicacion] = useState(null);
   const [leyendoUbicacion, setLeyendoUbicacion] = useState(false);
+  const [lugarElegido, setLugarElegido] = useState("");
   const [cargandoTendencias, setCargandoTendencias] = useState(false);
   const [amigos, setAmigos] = useState([]);
   const [buscandoAmigos, setBuscandoAmigos] = useState(false);
@@ -251,36 +252,45 @@ export default function StoryCreator({ open, onClose, onCreated }) {
     return () => clearTimeout(temporizador);
   }, [panel]);
 
-  // Buscar el lugar o la dirección: se espera a que haya dos letras y a que la
-  // persona deje de teclear, para no golpear el servicio público del mapa.
+  // Buscar el lugar o la dirección. Se puede pedir con el botón «Buscar» o
+  // dejando de teclear; ambos caminos usan la misma función.
+  const correrBusquedaLugar = useCallback(
+    (consulta) => {
+      const limpia = String(consulta || "").trim();
+      if (limpia.length < 2) {
+        setLugares([]);
+        return Promise.resolve();
+      }
+
+      setBuscandoLugares(true);
+      return buscarLugares(limpia, miUbicacion ? { lat: miUbicacion.lat, lon: miUbicacion.lon } : {})
+        .then(({ lugares: filas, motivo }) => {
+          setLugares(Array.isArray(filas) ? filas : []);
+          setErrorLugar(motivo || "");
+        })
+        .finally(() => setBuscandoLugares(false));
+    },
+    [miUbicacion]
+  );
+
   useEffect(() => {
     if (panel !== "ubicacion") return undefined;
-    const consulta = busquedaLugar.trim();
-    if (consulta.length < 2) {
+    if (busquedaLugar.trim().length < 2) {
       setLugares([]);
       setBuscandoLugares(false);
       return undefined;
     }
 
     let vivo = true;
-    setBuscandoLugares(true);
     const temporizador = setTimeout(() => {
-      buscarLugares(consulta, miUbicacion ? { lat: miUbicacion.lat, lon: miUbicacion.lon } : {})
-        .then(({ lugares: filas, motivo }) => {
-          if (!vivo) return;
-          setLugares(Array.isArray(filas) ? filas : []);
-          setErrorLugar(motivo || "");
-        })
-        .finally(() => {
-          if (vivo) setBuscandoLugares(false);
-        });
+      if (vivo) correrBusquedaLugar(busquedaLugar);
     }, 350);
 
     return () => {
       vivo = false;
       clearTimeout(temporizador);
     };
-  }, [panel, busquedaLugar, miUbicacion]);
+  }, [panel, busquedaLugar, correrBusquedaLugar]);
 
   // Etiquetas por alcance real: personas distintas y publicaciones de los
   // últimos siete días. Sin datos, se ofrecen sugerencias sin cifras.
@@ -386,6 +396,8 @@ export default function StoryCreator({ open, onClose, onCreated }) {
     setBusquedaLugar("");
     setLugares([]);
     setError("");
+    // Que se vea que sí quedó elegido, aunque no haya foto.
+    setLugarElegido(texto);
   }
 
   /** «Activar»: pide permiso y busca el sitio donde está la persona. */
@@ -750,16 +762,22 @@ export default function StoryCreator({ open, onClose, onCreated }) {
             <button
               type="button"
               className="k-button k-button-secondary"
-              onClick={usarMiUbicacion}
-              disabled={leyendoUbicacion}
-              aria-label="Usar mi ubicación"
+              onClick={() => correrBusquedaLugar(busquedaLugar)}
+              disabled={buscandoLugares || busquedaLugar.trim().length < 2}
+              aria-label="Buscar el lugar escrito"
             >
-              {leyendoUbicacion ? "…" : "Activar"}
+              Buscar
             </button>
           </div>
 
           {buscandoLugares && <small className="k-muted">Buscando lugares…</small>}
           {errorLugar && <small style={{ color: "#ff9b9b" }}>{errorLugar}</small>}
+
+          {lugarElegido && (
+            <small role="status" style={{ color: "#9ef0b8" }}>
+              Añadido: 📍 {lugarElegido}
+            </small>
+          )}
 
           {lugares.length > 0 && (
             <ul
@@ -785,6 +803,18 @@ export default function StoryCreator({ open, onClose, onCreated }) {
               ))}
             </ul>
           )}
+
+          {/* La ubicación del celular es el respaldo, no el botón de la barra. */}
+          <button
+            type="button"
+            className="k-button k-button-ghost"
+            onClick={usarMiUbicacion}
+            disabled={leyendoUbicacion}
+            aria-label="Usar la ubicación de mi celular"
+            style={{ justifySelf: "start", padding: "4px 8px" }}
+          >
+            📍 {leyendoUbicacion ? "Leyendo tu ubicación…" : "Usar la ubicación de mi celular"}
+          </button>
         </div>
       )}
 
@@ -921,9 +951,9 @@ export default function StoryCreator({ open, onClose, onCreated }) {
             </label>
           )}
 
-          {/* Stickers sobre su franja. */}
-          {previewUrl &&
-            FRANJAS.map((franja) => {
+          {/* Stickers sobre su franja: también sin foto, para que se vea lo que
+              ya se eligió. */}
+          {FRANJAS.map((franja) => {
               const enFranja = stickers
                 .map((sticker, indice) => ({ sticker, indice }))
                 .filter(({ sticker }) => (sticker.position || "centro") === franja);

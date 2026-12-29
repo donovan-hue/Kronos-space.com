@@ -401,7 +401,32 @@ test("el icono de ubicación busca el lugar en el mapa y lo pone en la historia"
   );
 });
 
-test("«Activar» usa el GPS y ofrece el lugar donde estás", async () => {
+test("se elige un resultado a mano y se ve en la historia aunque no haya foto", async () => {
+  placesService.buscarLugares.mockResolvedValue({
+    lugares: [{ id: "n7", nombre: "Tlaquepaque", cadena: ["Tlaquepaque", "Jalisco", "México"], lat: 20.64, lon: -103.31 }],
+    motivo: ""
+  });
+
+  // Sin subir archivo: el lugar tiene que verse igual.
+  render(
+    <MemoryRouter>
+      <StoryCreator open onClose={vi.fn()} onCreated={vi.fn()} />
+    </MemoryRouter>
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Ubicación" }));
+  fireEvent.change(screen.getByLabelText("Buscar lugar o dirección"), { target: { value: "tlaquepaque" } });
+
+  // El botón de la barra busca; el GPS vive aparte.
+  fireEvent.click(screen.getByRole("button", { name: "Buscar el lugar escrito" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Elegir lugar Tlaquepaque" }));
+
+  // Se ve en la imagen y se confirma en el panel.
+  expect(screen.getByRole("button", { name: "Mover sticker Tlaquepaque, Jalisco" })).toBeTruthy();
+  expect(screen.getByText(/Añadido: 📍 Tlaquepaque, Jalisco/)).toBeTruthy();
+});
+
+test("la ubicación del celular es el respaldo cuando no encuentran el lugar", async () => {
   placesService.lugarAqui.mockResolvedValue({
     lugar: { id: "n1", nombre: "Tlaquepaque", cadena: ["Tlaquepaque", "Jalisco", "México"], lat: 20.64, lon: -103.31 },
     motivo: ""
@@ -425,7 +450,7 @@ test("«Activar» usa el GPS y ofrece el lugar donde estás", async () => {
   fireEvent.change(screen.getByLabelText("Imagen o video de la historia"), { target: { files: [file] } });
 
   fireEvent.click(screen.getByRole("button", { name: "Ubicación" }));
-  fireEvent.click(screen.getByRole("button", { name: "Usar mi ubicación" }));
+  fireEvent.click(screen.getByRole("button", { name: "Usar la ubicación de mi celular" }));
 
   const opcion = await screen.findByRole("button", { name: "Elegir lugar Tlaquepaque" });
   expect(placesService.lugarAqui).toHaveBeenCalledWith(20.64, -103.31);

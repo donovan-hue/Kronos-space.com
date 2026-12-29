@@ -39,6 +39,9 @@ function Etiqueta({ sticker }) {
       </Link>
     );
   }
+  if (sticker.type === "emoji") {
+    return <span className="k-story-sticker" style={{ fontSize: "1.9rem", lineHeight: 1, padding: "6px 12px" }}>{sticker.text}</span>;
+  }
   if (sticker.type === "location") {
     return <span className="k-story-sticker k-story-sticker-location">⌖ {sticker.text}</span>;
   }

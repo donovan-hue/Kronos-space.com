@@ -31,7 +31,7 @@ const MAX_VIEWERS_LISTED = 200;
 const ARCHIVE_LIMIT = 50;
 // Stickers y música (bloque 1.3).
 const MAX_STICKERS = 12;
-const STICKER_TYPES = ["location", "mention", "hashtag", "poll", "question", "music"];
+const STICKER_TYPES = ["location", "mention", "hashtag", "poll", "question", "music", "emoji"];
 const STICKER_POSICIONES = ["abajo", "centro", "arriba"];
 const MAX_STICKER_TEXTO = 120;
 const MAX_STICKER_OPCIONES = 4;

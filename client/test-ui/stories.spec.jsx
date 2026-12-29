@@ -9,6 +9,7 @@ import * as storiesService from "../src/services/storiesService";
 import * as postsService from "../src/services/postsService";
 import * as circlesService from "../src/services/circlesService";
 import * as authStorage from "../src/services/authStorage";
+import * as usersService from "../src/services/usersService";
 
 vi.mock("../src/services/storiesService", () => ({
   createStory: vi.fn(),
@@ -37,6 +38,10 @@ vi.mock("../src/services/circlesService", () => ({
 
 vi.mock("../src/services/authStorage", () => ({
   getUser: vi.fn()
+}));
+
+vi.mock("../src/services/usersService", () => ({
+  searchUsers: vi.fn()
 }));
 
 const ME = { _id: "user-me", username: "donovan", displayName: "Donovan", avatar: "" };
@@ -73,6 +78,7 @@ beforeEach(() => {
   storiesService.deleteStory.mockResolvedValue({ deleted: true });
   postsService.uploadMedia.mockResolvedValue({ url: "/uploads/media/subida.jpg", type: "image", mimeType: "image/jpeg", size: 900 });
   circlesService.getCircles.mockResolvedValue([{ _id: "circle-1", name: "Equipo" }]);
+  usersService.searchUsers.mockResolvedValue({ users: [] });
 });
 
 afterEach(() => cleanup());
@@ -270,8 +276,10 @@ test("un sticker se coloca en su franja y viaja con la historia", async () => {
   const file = new File(["imagen"], "historia.jpg", { type: "image/jpeg" });
   fireEvent.change(screen.getByLabelText("Imagen o video de la historia"), { target: { files: [file] } });
 
-  // El constructor de stickers vive en el raíl derecho.
+  // El constructor de stickers vive en el raíl derecho; el banco de emojis es
+  // el tipo por defecto, así que primero se elige «Etiqueta».
   fireEvent.click(screen.getByRole("button", { name: "Stickers" }));
+  fireEvent.click(screen.getByRole("button", { name: "Etiqueta" }));
   fireEvent.change(screen.getByLabelText("Texto del sticker"), { target: { value: "noche" } });
   fireEvent.click(screen.getByRole("button", { name: "Añadir" }));
 
@@ -286,8 +294,67 @@ test("un sticker se coloca en su franja y viaja con la historia", async () => {
   await waitFor(() =>
     expect(storiesService.createStory).toHaveBeenCalledWith(
       expect.objectContaining({
-        stickers: [{ type: "mention", text: "noche", position: "arriba" }]
+        stickers: [{ type: "hashtag", text: "noche", position: "arriba" }]
       })
+    )
+  );
+});
+
+test("el banco de emojis añade un sticker que viaja con la historia", async () => {
+  render(
+    <MemoryRouter>
+      <StoryCreator open onClose={vi.fn()} onCreated={vi.fn()} />
+    </MemoryRouter>
+  );
+
+  const file = new File(["imagen"], "historia.jpg", { type: "image/jpeg" });
+  fireEvent.change(screen.getByLabelText("Imagen o video de la historia"), { target: { files: [file] } });
+
+  fireEvent.click(screen.getByRole("button", { name: "Stickers" }));
+  fireEvent.click(screen.getByRole("button", { name: "Añadir emoji 🔥" }));
+
+  expect(screen.getByRole("button", { name: "Mover sticker 🔥" })).toBeTruthy();
+
+  fireEvent.click(screen.getByRole("button", { name: "Siguiente" }));
+  fireEvent.click(screen.getByRole("button", { name: "Publicar historia" }));
+
+  await waitFor(() =>
+    expect(storiesService.createStory).toHaveBeenCalledWith(
+      expect.objectContaining({ stickers: [{ type: "emoji", text: "🔥", position: "centro" }] })
+    )
+  );
+});
+
+test("mencionar es buscar al amigo y elegirlo, no escribirse el usuario", async () => {
+  usersService.searchUsers.mockResolvedValue({
+    users: [{ _id: "user-ana", username: "ana", displayName: "Ana" }]
+  });
+
+  render(
+    <MemoryRouter>
+      <StoryCreator open onClose={vi.fn()} onCreated={vi.fn()} />
+    </MemoryRouter>
+  );
+
+  const file = new File(["imagen"], "historia.jpg", { type: "image/jpeg" });
+  fireEvent.change(screen.getByLabelText("Imagen o video de la historia"), { target: { files: [file] } });
+
+  fireEvent.click(screen.getByRole("button", { name: "Stickers" }));
+  fireEvent.click(screen.getByRole("button", { name: "Mención" }));
+  fireEvent.change(screen.getByLabelText("Buscar amigo para mencionar"), { target: { value: "an" } });
+
+  // La lista sale del buscador de usuarios, no de la memoria de quien publica.
+  fireEvent.click(await screen.findByRole("button", { name: "Mencionar a ana" }));
+
+  expect(usersService.searchUsers).toHaveBeenCalledWith("an");
+  expect(screen.getByRole("button", { name: "Mover sticker ana" })).toBeTruthy();
+
+  fireEvent.click(screen.getByRole("button", { name: "Siguiente" }));
+  fireEvent.click(screen.getByRole("button", { name: "Publicar historia" }));
+
+  await waitFor(() =>
+    expect(storiesService.createStory).toHaveBeenCalledWith(
+      expect.objectContaining({ stickers: [{ type: "mention", text: "ana", position: "centro" }] })
     )
   );
 });

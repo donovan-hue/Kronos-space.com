@@ -1,11 +1,12 @@
 import { createPortal } from "react-dom";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, ChevronUp, Globe2, ImagePlus, Music, SmilePlus, Type, X } from "lucide-react";
+import { AtSign, ChevronDown, ChevronUp, Globe2, Hash, HelpCircle, ImagePlus, ListChecks, MapPin, Music, Smile, SmilePlus, Type, X } from "lucide-react";
 import { uploadMedia } from "../../../services/postsService";
 import { createStory } from "../../../services/storiesService";
 import { getCircles } from "../../../services/circlesService";
 import { obtenerCatalogoMusica } from "../../../services/musicService";
 import { storySchema, STORY_AUDIENCE_TYPES } from "../../../schemas";
+import { searchUsers } from "../../../services/usersService";
 import MediaFraming from "../../../components/media/MediaFraming";
 import IconoCromo from "../../../components/ui/IconoCromo";
 import { ENCUADRE_INICIAL, enfoqueDesdeEncuadre } from "../../../lib/encuadre";
@@ -14,11 +15,25 @@ import { ENCUADRE_INICIAL, enfoqueDesdeEncuadre } from "../../../lib/encuadre";
 // los pinta con sus estilos, así una mención es un enlace de verdad y una
 // encuesta se puede votar.
 const STICKER_TIPOS = [
-  { id: "mention", label: "Mención", placeholder: "usuario" },
-  { id: "hashtag", label: "Etiqueta", placeholder: "tema" },
-  { id: "location", label: "Ubicación", placeholder: "Tlaquepaque" },
-  { id: "question", label: "Pregunta", placeholder: "¿Qué te parece?" }
+  { id: "emoji", label: "Emojis", Icono: Smile },
+  { id: "mention", label: "Mención", Icono: AtSign },
+  { id: "hashtag", label: "Etiqueta", Icono: Hash },
+  { id: "location", label: "Ubicación", Icono: MapPin },
+  { id: "question", label: "Pregunta", Icono: HelpCircle },
+  { id: "poll", label: "Encuesta", Icono: ListChecks }
 ];
+
+// Banco de emojis: se añaden como sticker propio (el servidor ya los acepta)
+// en vez de meterse en el texto, para que se puedan mover de franja.
+const EMOJIS = [
+  "😀", "😂", "🥰", "😎", "🤩", "😴", "🤔", "😭", "😡", "🥳",
+  "🔥", "✨", "💫", "⭐", "🌈", "☀️", "🌙", "⚡", "💥", "🎉",
+  "❤️", "🧡", "💛", "💚", "💙", "💜", "🖤", "🤍", "💯", "👏",
+  "👍", "🙌", "🤝", "✌️", "🫶", "💪", "🙏", "👀", "🧠", "🎧",
+  "📸", "🎬", "🎵", "🍕", "☕", "🌮", "🍻", "🏆"
+];
+
+const PLACEHOLDER_STICKER = { hashtag: "tema", location: "Tlaquepaque", question: "¿Qué te parece?" };
 
 // El servidor solo acepta tres franjas (`position`), no coordenadas libres: así
 // un sticker nunca queda fuera del marco en una pantalla pequeña.
@@ -100,7 +115,7 @@ export default function StoryCreator({ open, onClose, onCreated }) {
   const [error, setError] = useState("");
   // Stickers y música (bloque 1.3).
   const [stickers, setStickers] = useState([]);
-  const [stickerTipo, setStickerTipo] = useState("mention");
+  const [stickerTipo, setStickerTipo] = useState("emoji");
   const [stickerTexto, setStickerTexto] = useState("");
   const [encuestaPregunta, setEncuestaPregunta] = useState("");
   const [encuestaOpciones, setEncuestaOpciones] = useState(["", ""]);
@@ -109,6 +124,9 @@ export default function StoryCreator({ open, onClose, onCreated }) {
   const [musicaId, setMusicaId] = useState("");
   const [musicaInicio, setMusicaInicio] = useState(0);
   const [audienciaAbierta, setAudienciaAbierta] = useState(false);
+  const [busquedaAmigo, setBusquedaAmigo] = useState("");
+  const [amigos, setAmigos] = useState([]);
+  const [buscandoAmigos, setBuscandoAmigos] = useState(false);
   const [panel, setPanel] = useState("");
   const inputRef = useRef(null);
   const objectUrlRef = useRef("");
@@ -136,8 +154,11 @@ export default function StoryCreator({ open, onClose, onCreated }) {
     setError("");
     setUploading(false);
     setStickers([]);
-    setStickerTipo("mention");
+    setStickerTipo("emoji");
     setStickerTexto("");
+    setBusquedaAmigo("");
+    setAmigos([]);
+    setBuscandoAmigos(false);
     setEncuestaPregunta("");
     setEncuestaOpciones(["", ""]);
     setMusicaId("");
@@ -166,6 +187,34 @@ export default function StoryCreator({ open, onClose, onCreated }) {
       cancelled = true;
     };
   }, [open]);
+
+  // Mencionar como en Facebook/TikTok: escribes y eliges de la lista, no hay
+  // que saberse el usuario de memoria.
+  useEffect(() => {
+    if (panel !== "stickers" || stickerTipo !== "mention") return undefined;
+    const termino = busquedaAmigo.trim();
+    if (termino.length < 2) {
+      setAmigos([]);
+      setBuscandoAmigos(false);
+      return undefined;
+    }
+    let cancelado = false;
+    setBuscandoAmigos(true);
+    const temporizador = setTimeout(async () => {
+      try {
+        const data = await searchUsers(termino);
+        if (!cancelado) setAmigos((Array.isArray(data?.users) ? data.users : []).slice(0, 8));
+      } catch {
+        if (!cancelado) setAmigos([]);
+      } finally {
+        if (!cancelado) setBuscandoAmigos(false);
+      }
+    }, 250);
+    return () => {
+      cancelado = true;
+      clearTimeout(temporizador);
+    };
+  }, [panel, stickerTipo, busquedaAmigo]);
 
   useEffect(() => {
     return () => {
@@ -230,6 +279,20 @@ export default function StoryCreator({ open, onClose, onCreated }) {
     if (!limpio) return;
     setStickers((actual) => [...actual, { type: stickerTipo, text: limpio, position: "centro" }]);
     setStickerTexto("");
+    setError("");
+  }
+
+  function agregarEmoji(emoji) {
+    if (stickers.length >= 12) return;
+    setStickers((actual) => [...actual, { type: "emoji", text: emoji, position: "centro" }]);
+    setError("");
+  }
+
+  function agregarMencion(username) {
+    if (stickers.length >= 12 || !username) return;
+    setStickers((actual) => [...actual, { type: "mention", text: username, position: "centro" }]);
+    setBusquedaAmigo("");
+    setAmigos([]);
     setError("");
   }
 
@@ -364,15 +427,77 @@ export default function StoryCreator({ open, onClose, onCreated }) {
       <p className="k-muted">
         Tres franjas —arriba, centro, abajo—: arrástralos sobre la foto o muévelos con las flechas.
       </p>
-      <div className="k-story-sticker-add">
-        <select value={stickerTipo} onChange={(event) => setStickerTipo(event.target.value)} aria-label="Tipo de sticker">
-          {STICKER_TIPOS.map((tipo) => (
-            <option key={tipo.id} value={tipo.id}>{tipo.label}</option>
-          ))}
-          <option value="poll">Encuesta</option>
-        </select>
+      <div
+        role="group"
+        aria-label="Tipo de sticker"
+        style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 6 }}
+      >
+        {STICKER_TIPOS.map(({ id, label, Icono }) => (
+          <button
+            key={id}
+            type="button"
+            className="k-button k-button-ghost"
+            aria-pressed={stickerTipo === id}
+            onClick={() => setStickerTipo(id)}
+            style={{ display: "inline-flex", alignItems: "center", gap: 6, whiteSpace: "nowrap", flex: "0 0 auto" }}
+          >
+            <IconoCromo Icono={Icono} size={16} />
+            {label}
+          </button>
+        ))}
+      </div>
 
-        {stickerTipo === "poll" ? (
+      <div className="k-story-sticker-add">
+      {stickerTipo === "emoji" ? (
+        <div
+          role="group"
+          aria-label="Banco de emojis"
+          style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(38px, 1fr))", gap: 4, maxHeight: 148, overflowY: "auto" }}
+        >
+          {EMOJIS.map((emoji) => (
+            <button
+              key={emoji}
+              type="button"
+              onClick={() => agregarEmoji(emoji)}
+              aria-label={`Añadir emoji ${emoji}`}
+              style={{ fontSize: "1.25rem", lineHeight: 1, padding: "6px 0", borderRadius: 10, border: "1px solid rgba(255,255,255,0.12)", background: "rgba(255,255,255,0.05)", cursor: "pointer" }}
+            >
+              {emoji}
+            </button>
+          ))}
+        </div>
+      ) : stickerTipo === "mention" ? (
+        <div style={{ display: "grid", gap: 6 }}>
+          <input
+            value={busquedaAmigo}
+            onChange={(event) => setBusquedaAmigo(event.target.value)}
+            maxLength={40}
+            placeholder="Busca a quién mencionar"
+            aria-label="Buscar amigo para mencionar"
+          />
+          {buscandoAmigos && <small className="k-muted">Buscando…</small>}
+          {!buscandoAmigos && busquedaAmigo.trim().length >= 2 && amigos.length === 0 && (
+            <small className="k-muted">Nadie con ese nombre.</small>
+          )}
+          {amigos.length > 0 && (
+            <ul role="list" style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 4, maxHeight: 150, overflowY: "auto" }}>
+              {amigos.map((amigo) => (
+                <li key={amigo._id || amigo.username}>
+                  <button
+                    type="button"
+                    className="k-button k-button-ghost"
+                    onClick={() => agregarMencion(amigo.username)}
+                    aria-label={`Mencionar a ${amigo.username}`}
+                    style={{ width: "100%", justifyContent: "flex-start" }}
+                  >
+                    @{amigo.username}{amigo.displayName ? ` · ${amigo.displayName}` : ""}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      ) : stickerTipo === "poll" ? (
           <div className="k-story-poll-builder">
             <input
               value={encuestaPregunta}
@@ -402,14 +527,16 @@ export default function StoryCreator({ open, onClose, onCreated }) {
             value={stickerTexto}
             onChange={(event) => setStickerTexto(event.target.value)}
             maxLength={120}
-            placeholder={STICKER_TIPOS.find((tipo) => tipo.id === stickerTipo)?.placeholder || ""}
+            placeholder={PLACEHOLDER_STICKER[stickerTipo] || ""}
             aria-label="Texto del sticker"
           />
         )}
 
-        <button type="button" className="k-button k-button-secondary" onClick={agregarSticker} disabled={stickers.length >= 12}>
-          Añadir
-        </button>
+        {stickerTipo !== "emoji" && stickerTipo !== "mention" && (
+          <button type="button" className="k-button k-button-secondary" onClick={agregarSticker} disabled={stickers.length >= 12}>
+            Añadir
+          </button>
+        )}
       </div>
 
       {stickers.length > 0 && (

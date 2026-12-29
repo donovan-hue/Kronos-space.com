@@ -314,7 +314,7 @@ test("la historia guarda stickers de datos, no imágenes, y tres posiciones", ()
   const Story = require("../src/modules/stories/Story");
 
   assert.strictEqual(Story.MAX_STICKERS, 12);
-  assert.deepStrictEqual(Story.STICKER_TYPES, ["location", "mention", "hashtag", "poll", "question", "music"]);
+  assert.deepStrictEqual(Story.STICKER_TYPES, ["location", "mention", "hashtag", "poll", "question", "music", "emoji"]);
   assert.deepStrictEqual(Story.STICKER_POSICIONES, ["abajo", "centro", "arriba"]);
   // Una encuesta vacía no se puede guardar: mínimo dos opciones.
   assert.strictEqual(Story.MAX_STICKER_OPCIONES, 4);
@@ -344,6 +344,17 @@ test("la música se resuelve contra el catálogo, no se acepta del cliente", () 
   assert.match(rutas, /router\.post\("\/:storyId\/stickers\/:index\/vote"/);
   assert.match(rutas, /code: "OWN_POLL"/);
   assert.match(rutas, /\$pull: \{ \[`stickers\.\$\{posicion\}\.votes`\]/);
+});
+
+test("un emoji es un sticker más: se guarda como dato y se puede mover de franja", () => {
+  const parsed = parseStoryPayload({
+    media: { url: "/uploads/media/a.jpg", mimeType: "image/jpeg" },
+    stickers: [{ type: "emoji", text: "🔥", position: "arriba" }]
+  });
+
+  assert.deepEqual(parsed.stickers, [{ type: "emoji", text: "🔥", position: "arriba" }]);
+  // Sigue sin aceptarse cualquier cosa.
+  assert.match(parseStoryPayload({ media: { url: "/uploads/media/a.jpg", mimeType: "image/jpeg" }, stickers: [{ type: "gif", text: "x" }] }).error, /Tipo de sticker/);
 });
 
 test("las historias se pintan con stickers y la encuesta no se destripa antes de votar", () => {

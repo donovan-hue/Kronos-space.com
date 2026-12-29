@@ -1,6 +1,6 @@
 import { createPortal } from "react-dom";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AtSign, ChevronDown, ChevronUp, Globe2, Hash, HelpCircle, ImagePlus, ListChecks, MapPin, Music, Smile, Type, X } from "lucide-react";
+import { AtSign, ChevronDown, ChevronUp, Globe2, Hash, HelpCircle, ImagePlus, MapPin, Music, Smile, Type, X } from "lucide-react";
 import { uploadMedia } from "../../../services/postsService";
 import { createStory } from "../../../services/storiesService";
 import { getCircles } from "../../../services/circlesService";
@@ -16,11 +16,35 @@ import { ENCUADRE_INICIAL, enfoqueDesdeEncuadre } from "../../../lib/encuadre";
 // encuesta se puede votar.
 // Cada icono del raíl abre lo suyo y nada más. `panel` es justo eso: el que
 // está abierto, sin botones de otras secciones dentro.
-const PANELES_STICKER = ["emojis", "mencion", "etiqueta", "ubicacion", "pregunta", "encuesta"];
-const TIPO_POR_PANEL = { etiqueta: "hashtag", ubicacion: "location", pregunta: "question" };
+const PANELES_STICKER = ["emojis", "mencion", "etiqueta", "ubicacion", "pregunta", "texto"];
+// Los que se escriben sobre la imagen: al pulsarlos aparece el cursor (sin
+// barra ni caja) y el teclado.
+const PANELES_TEXTO = ["texto", "etiqueta", "ubicacion", "pregunta"];
+const TIPO_POR_PANEL = { texto: "texto", etiqueta: "hashtag", ubicacion: "location", pregunta: "question" };
+const NOMBRE_EDITOR = {
+  texto: "Texto sobre la imagen",
+  etiqueta: "Etiqueta para la historia",
+  ubicacion: "Ubicación de la historia",
+  pregunta: "Pregunta de la historia"
+};
 
-// Banco de emojis: se añaden como sticker propio (el servidor ya los acepta)
-// en vez de meterse en el texto, para que se puedan mover de franja.
+// Tipos de letra del texto: lo que se elige aquí es lo que se guarda y lo que
+// se ve en el visor.
+const FUENTES_TEXTO = [
+  { id: "clasica", etiqueta: "Clásica", familia: "system-ui, -apple-system, 'Segoe UI', sans-serif", peso: 700, estilo: "normal" },
+  { id: "manuscrita", etiqueta: "Manuscrita", familia: "'Segoe Script', 'Bradley Hand', cursive", peso: 600, estilo: "normal" },
+  { id: "gruesa", etiqueta: "Gruesa", familia: "Impact, 'Arial Black', sans-serif", peso: 900, estilo: "normal" },
+  { id: "ancha", etiqueta: "Ancha", familia: "Georgia, 'Times New Roman', serif", peso: 700, estilo: "italic" }
+];
+
+function estiloFuente(id) {
+  const fuente = FUENTES_TEXTO.find((item) => item.id === id) || FUENTES_TEXTO[0];
+  return { fontFamily: fuente.familia, fontWeight: fuente.peso, fontStyle: fuente.estilo };
+}
+
+// Recomendaciones para el icono #: se toca una y queda puesta.
+const SUGERENCIAS_HASHTAG = ["Kronos", "Tlaquepaque", "música", "noche", "viaje", "comida", "arte", "lluvia", "memes", "fútbol"];
+
 const EMOJIS = [
   "😀", "😂", "🥰", "😎", "🤩", "😴", "🤔", "😭", "😡", "🥳",
   "🔥", "✨", "💫", "⭐", "🌈", "☀️", "🌙", "⚡", "💥", "🎉",
@@ -29,7 +53,6 @@ const EMOJIS = [
   "📸", "🎬", "🎵", "🍕", "☕", "🌮", "🍻", "🏆"
 ];
 
-const PLACEHOLDER_STICKER = { etiqueta: "tema", ubicacion: "Tlaquepaque", pregunta: "¿Qué te parece?" };
 
 // El servidor solo acepta tres franjas (`position`), no coordenadas libres: así
 // un sticker nunca queda fuera del marco en una pantalla pequeña.
@@ -112,8 +135,7 @@ export default function StoryCreator({ open, onClose, onCreated }) {
   // Stickers y música (bloque 1.3).
   const [stickers, setStickers] = useState([]);
   const [stickerTexto, setStickerTexto] = useState("");
-  const [encuestaPregunta, setEncuestaPregunta] = useState("");
-  const [encuestaOpciones, setEncuestaOpciones] = useState(["", ""]);
+  const [fuenteTexto, setFuenteTexto] = useState("clasica");
   const [catalogo, setCatalogo] = useState([]);
   const [busquedaMusica, setBusquedaMusica] = useState("");
   const [musicaId, setMusicaId] = useState("");
@@ -123,6 +145,7 @@ export default function StoryCreator({ open, onClose, onCreated }) {
   const [amigos, setAmigos] = useState([]);
   const [buscandoAmigos, setBuscandoAmigos] = useState(false);
   const [panel, setPanel] = useState("");
+  const textoRef = useRef(null);
   const inputRef = useRef(null);
   const objectUrlRef = useRef("");
   const lienzoRef = useRef(null);
@@ -153,8 +176,6 @@ export default function StoryCreator({ open, onClose, onCreated }) {
     setBusquedaAmigo("");
     setAmigos([]);
     setBuscandoAmigos(false);
-    setEncuestaPregunta("");
-    setEncuestaOpciones(["", ""]);
     setMusicaId("");
     setMusicaInicio(0);
     setBusquedaMusica("");
@@ -210,6 +231,14 @@ export default function StoryCreator({ open, onClose, onCreated }) {
     };
   }, [panel, busquedaAmigo]);
 
+  // Al pulsar un icono de texto, el cursor aparece sobre la imagen y el teclado
+  // se abre solo: nada de barras ni cajas.
+  useEffect(() => {
+    if (!PANELES_TEXTO.includes(panel)) return undefined;
+    const temporizador = setTimeout(() => textoRef.current?.focus(), 40);
+    return () => clearTimeout(temporizador);
+  }, [panel]);
+
   useEffect(() => {
     return () => {
       if (objectUrlRef.current && typeof URL.revokeObjectURL === "function") {
@@ -257,21 +286,12 @@ export default function StoryCreator({ open, onClose, onCreated }) {
 
   function agregarSticker() {
     if (stickers.length >= 12) return;
-    if (panel === "encuesta") {
-      const opciones = encuestaOpciones.map((opcion) => opcion.trim()).filter(Boolean).slice(0, 4);
-      if (!encuestaPregunta.trim() || opciones.length < 2) {
-        setError("Una encuesta necesita una pregunta y al menos dos opciones.");
-        return;
-      }
-      setStickers((actual) => [...actual, { type: "poll", text: encuestaPregunta.trim(), options: opciones, position: "centro" }]);
-      setEncuestaPregunta("");
-      setEncuestaOpciones(["", ""]);
-      setError("");
-      return;
-    }
     const limpio = stickerTexto.trim().replace(/^[@#]+/, "");
     if (!limpio) return;
-    setStickers((actual) => [...actual, { type: TIPO_POR_PANEL[panel] || "question", text: limpio, position: "centro" }]);
+    const tipo = TIPO_POR_PANEL[panel] || "question";
+    const sticker = { type: tipo, text: limpio, position: "centro" };
+    if (tipo === "texto") sticker.fuente = fuenteTexto;
+    setStickers((actual) => [...actual, sticker]);
     setStickerTexto("");
     setError("");
   }
@@ -279,6 +299,14 @@ export default function StoryCreator({ open, onClose, onCreated }) {
   function agregarEmoji(emoji) {
     if (stickers.length >= 12) return;
     setStickers((actual) => [...actual, { type: "emoji", text: emoji, position: "centro" }]);
+    setError("");
+  }
+
+  function agregarMencionOHashtag(tema) {
+    if (stickers.length >= 12) return;
+    const limpio = tema.trim().replace(/^[@#]+/, "");
+    if (!limpio) return;
+    setStickers((actual) => [...actual, { type: "hashtag", text: limpio, position: "centro" }]);
     setError("");
   }
 
@@ -506,56 +534,46 @@ export default function StoryCreator({ open, onClose, onCreated }) {
         </div>
       )}
 
-      {(panel === "etiqueta" || panel === "ubicacion" || panel === "pregunta") && (
-        <div style={{ display: "grid", gap: 6 }}>
-          <input
-            value={stickerTexto}
-            onChange={(event) => setStickerTexto(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") {
-                event.preventDefault();
-                agregarSticker();
-              }
-            }}
-            maxLength={120}
-            placeholder={PLACEHOLDER_STICKER[panel] || ""}
-            aria-label="Texto del sticker"
-          />
-          <button type="button" className="k-button k-button-secondary" onClick={agregarSticker} disabled={stickers.length >= 12}>
-            Añadir
-          </button>
+      {panel === "etiqueta" && (
+        <div role="group" aria-label="Hashtags recomendados" style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+          {SUGERENCIAS_HASHTAG.map((tema) => (
+            <button
+              key={tema}
+              type="button"
+              className="k-button k-button-ghost"
+              onClick={() => agregarMencionOHashtag(tema)}
+              aria-label={`Añadir etiqueta ${tema}`}
+              style={{ padding: "4px 10px", borderRadius: 999 }}
+            >
+              #{tema}
+            </button>
+          ))}
         </div>
       )}
 
-      {panel === "encuesta" && (
-        <div style={{ display: "grid", gap: 6 }}>
-          <input
-            value={encuestaPregunta}
-            onChange={(event) => setEncuestaPregunta(event.target.value)}
-            maxLength={120}
-            placeholder="Pregunta"
-            aria-label="Pregunta de la encuesta"
-          />
-          {encuestaOpciones.map((opcion, indice) => (
-            <input
-              key={indice}
-              value={opcion}
-              onChange={(event) => setEncuestaOpciones((actual) => actual.map((item, posicion) => (posicion === indice ? event.target.value : item)))}
-              maxLength={40}
-              placeholder={`Opción ${indice + 1}`}
-              aria-label={`Opción ${indice + 1} de la encuesta`}
-            />
-          ))}
-          <div style={{ display: "flex", gap: 6 }}>
-            {encuestaOpciones.length < 4 && (
-              <button type="button" className="k-button k-button-ghost" onClick={() => setEncuestaOpciones((actual) => [...actual, ""])}>
-                Añadir opción
-              </button>
-            )}
-            <button type="button" className="k-button k-button-secondary" onClick={agregarSticker} disabled={stickers.length >= 12}>
-              Añadir
+      {panel === "texto" && (
+        <div role="group" aria-label="Tipo de letra" style={{ display: "flex", gap: 6, overflowX: "auto" }}>
+          {FUENTES_TEXTO.map((fuente) => (
+            <button
+              key={fuente.id}
+              type="button"
+              onClick={() => setFuenteTexto(fuente.id)}
+              aria-pressed={fuenteTexto === fuente.id}
+              aria-label={`Letra ${fuente.etiqueta}`}
+              style={{
+                padding: "6px 12px",
+                borderRadius: 999,
+                whiteSpace: "nowrap",
+                border: fuenteTexto === fuente.id ? "1px solid rgba(255,255,255,0.85)" : "1px solid rgba(255,255,255,0.18)",
+                background: fuenteTexto === fuente.id ? "rgba(255,255,255,0.18)" : "rgba(255,255,255,0.05)",
+                color: "#fff",
+                cursor: "pointer",
+                ...estiloFuente(fuente.id)
+              }}
+            >
+              {fuente.etiqueta}
             </button>
-          </div>
+          ))}
         </div>
       )}
 
@@ -587,6 +605,46 @@ export default function StoryCreator({ open, onClose, onCreated }) {
       >
         {/* Capa 1: el medio ocupa toda la pantalla. */}
         <div ref={lienzoRef} style={{ position: "absolute", inset: 0, background: "#000" }}>
+          {previewUrl && PANELES_TEXTO.includes(panel) && (
+            <textarea
+              ref={textoRef}
+              value={stickerTexto}
+              onChange={(event) => setStickerTexto(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && !event.shiftKey) {
+                  event.preventDefault();
+                  agregarSticker();
+                }
+              }}
+              maxLength={120}
+              rows={1}
+              autoFocus
+              spellCheck={false}
+              aria-label={NOMBRE_EDITOR[panel] || "Texto sobre la imagen"}
+              style={{
+                position: "absolute",
+                left: "8%",
+                right: "8%",
+                top: "44%",
+                zIndex: 20,
+                transform: "translateY(-50%)",
+                background: "transparent",
+                border: 0,
+                outline: "none",
+                boxShadow: "none",
+                resize: "none",
+                textAlign: "center",
+                color: "#fff",
+                caretColor: "#fff",
+                padding: 0,
+                fontSize: panel === "texto" ? "2rem" : "1.5rem",
+                lineHeight: 1.2,
+                textShadow: "0 2px 12px rgba(0, 0, 0, 0.9)",
+                ...estiloFuente(panel === "texto" ? fuenteTexto : "clasica")
+              }}
+            />
+          )}
+
           {previewUrl ? (
             <MediaFraming
               pantallaCompleta
@@ -648,7 +706,13 @@ export default function StoryCreator({ open, onClose, onCreated }) {
                       onPointerMove={alMoverSticker}
                       onPointerUp={alSoltarSticker}
                       onPointerCancel={alSoltarSticker}
-                      style={{ cursor: "grab", touchAction: "none", background: "rgba(0, 0, 0, 0.72)" }}
+                      style={{
+                        cursor: "grab",
+                        touchAction: "none",
+                        ...(sticker.type === "texto"
+                          ? { ...estiloFuente(sticker.fuente), background: "transparent", fontSize: "1.4rem", textShadow: "0 2px 12px rgba(0, 0, 0, 0.9)" }
+                          : { background: "rgba(0, 0, 0, 0.72)" })
+                      }}
                     >
                       {textoSticker(sticker)}
                     </button>
@@ -750,8 +814,7 @@ export default function StoryCreator({ open, onClose, onCreated }) {
             { panel: "mencion", etiqueta: "Mención", Icono: AtSign },
             { panel: "etiqueta", etiqueta: "Etiqueta", Icono: Hash },
             { panel: "ubicacion", etiqueta: "Ubicación", Icono: MapPin },
-            { panel: "pregunta", etiqueta: "Pregunta", Icono: HelpCircle },
-            { panel: "encuesta", etiqueta: "Encuesta", Icono: ListChecks }
+            { panel: "pregunta", etiqueta: "Pregunta", Icono: HelpCircle }
           ].map(({ panel: id, etiqueta, Icono }) => (
             <BotonRail
               key={id}
@@ -769,9 +832,8 @@ export default function StoryCreator({ open, onClose, onCreated }) {
             Icono={Type}
             activo={panel === "texto"}
             onClick={() => {
-              setPaso(2);
-              setPanel("texto");
-              setTimeout(() => capturaRef.current?.focus(), 0);
+              setPaso(1);
+              setPanel((actual) => (actual === "texto" ? "" : "texto"));
             }}
           />
           <BotonRail

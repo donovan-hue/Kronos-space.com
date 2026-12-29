@@ -276,10 +276,10 @@ test("un sticker se coloca en su franja y viaja con la historia", async () => {
   const file = new File(["imagen"], "historia.jpg", { type: "image/jpeg" });
   fireEvent.change(screen.getByLabelText("Imagen o video de la historia"), { target: { files: [file] } });
 
-  // Cada icono del raíl abre lo suyo: «Etiqueta» trae su campo y nada más.
+  // Cada icono del raíl abre lo suyo: «Etiqueta» pone el cursor sobre la imagen.
   fireEvent.click(screen.getByRole("button", { name: "Etiqueta" }));
-  fireEvent.change(screen.getByLabelText("Texto del sticker"), { target: { value: "noche" } });
-  fireEvent.click(screen.getByRole("button", { name: "Añadir" }));
+  fireEvent.change(screen.getByLabelText("Etiqueta para la historia"), { target: { value: "noche" } });
+  fireEvent.keyDown(screen.getByLabelText("Etiqueta para la historia"), { key: "Enter" });
 
   // Arrastrar no se puede probar en jsdom, pero las flechas hacen lo mismo y
   // dicen en qué franja está el sticker.
@@ -315,8 +315,10 @@ test("cada icono abre su panel y solo eso: sin textos ni botones de otras seccio
   expect(screen.getByRole("group", { name: "Banco de emojis" })).toBeTruthy();
   expect(screen.queryByText(/Tres franjas/)).toBeNull();
   expect(screen.queryByLabelText("Buscar amigo para mencionar")).toBeNull();
-  expect(screen.queryByLabelText("Texto del sticker")).toBeNull();
+  expect(screen.queryByLabelText("Etiqueta para la historia")).toBeNull();
   expect(screen.queryByRole("button", { name: "Añadir" })).toBeNull();
+  // El icono de la encuesta ya no está.
+  expect(screen.queryByRole("button", { name: "Encuesta" })).toBeNull();
   // Y los emojis salen en cuadrícula, no uno debajo de otro.
   expect(screen.getAllByRole("button", { name: /Añadir emoji/ }).length).toBeGreaterThan(20);
 
@@ -325,8 +327,63 @@ test("cada icono abre su panel y solo eso: sin textos ni botones de otras seccio
   expect(screen.queryByRole("group", { name: "Banco de emojis" })).toBeNull();
 
   fireEvent.click(screen.getByRole("button", { name: "Etiqueta" }));
-  expect(screen.getByLabelText("Texto del sticker")).toBeTruthy();
+  // Escribir es sobre la imagen: cursor visible, sin barra ni caja.
+  const editor = screen.getByLabelText("Etiqueta para la historia");
+  expect(editor.getAttribute("placeholder")).toBeNull();
+  expect(editor.style.outline).toBe("none");
+  expect(editor.style.background).toBe("transparent");
   expect(screen.queryByLabelText("Buscar amigo para mencionar")).toBeNull();
+  // Y el icono # recomienda etiquetas para tocar.
+  expect(screen.getByRole("group", { name: "Hashtags recomendados" })).toBeTruthy();
+});
+
+test("el texto se escribe sobre la imagen con el tipo de letra elegido", async () => {
+  render(
+    <MemoryRouter>
+      <StoryCreator open onClose={vi.fn()} onCreated={vi.fn()} />
+    </MemoryRouter>
+  );
+
+  const file = new File(["imagen"], "historia.jpg", { type: "image/jpeg" });
+  fireEvent.change(screen.getByLabelText("Imagen o video de la historia"), { target: { files: [file] } });
+
+  fireEvent.click(screen.getByRole("button", { name: "Texto" }));
+  const editor = screen.getByLabelText("Texto sobre la imagen");
+  expect(editor.getAttribute("placeholder")).toBeNull();
+  expect(editor.style.background).toBe("transparent");
+
+  fireEvent.click(screen.getByRole("button", { name: "Letra Manuscrita" }));
+  expect(screen.getByRole("button", { name: "Letra Manuscrita" }).getAttribute("aria-pressed")).toBe("true");
+
+  fireEvent.change(editor, { target: { value: "buenas noches" } });
+  fireEvent.keyDown(editor, { key: "Enter" });
+
+  fireEvent.click(screen.getByRole("button", { name: "Siguiente" }));
+  fireEvent.click(screen.getByRole("button", { name: "Publicar historia" }));
+
+  await waitFor(() =>
+    expect(storiesService.createStory).toHaveBeenCalledWith(
+      expect.objectContaining({ stickers: [{ type: "texto", text: "buenas noches", position: "centro", fuente: "manuscrita" }] })
+    )
+  );
+});
+
+test("las etiquetas recomendadas se añaden con un toque", async () => {
+  render(
+    <MemoryRouter>
+      <StoryCreator open onClose={vi.fn()} onCreated={vi.fn()} />
+    </MemoryRouter>
+  );
+
+  const file = new File(["imagen"], "historia.jpg", { type: "image/jpeg" });
+  fireEvent.change(screen.getByLabelText("Imagen o video de la historia"), { target: { files: [file] } });
+
+  fireEvent.click(screen.getByRole("button", { name: "Etiqueta" }));
+  fireEvent.click(screen.getByRole("button", { name: "Añadir etiqueta música" }));
+
+  // El chip sobre la imagen y la recomendación comparten texto: el sticker es
+  // el botón.
+  expect(screen.getByRole("button", { name: "Mover sticker música" })).toBeTruthy();
 });
 
 test("el banco de emojis añade un sticker que viaja con la historia", async () => {

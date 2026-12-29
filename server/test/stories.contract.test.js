@@ -314,7 +314,8 @@ test("la historia guarda stickers de datos, no imágenes, y tres posiciones", ()
   const Story = require("../src/modules/stories/Story");
 
   assert.strictEqual(Story.MAX_STICKERS, 12);
-  assert.deepStrictEqual(Story.STICKER_TYPES, ["location", "mention", "hashtag", "poll", "question", "music", "emoji"]);
+  assert.deepStrictEqual(Story.STICKER_TYPES, ["location", "mention", "hashtag", "poll", "question", "music", "emoji", "texto"]);
+  assert.deepStrictEqual(Story.STICKER_FUENTES, ["clasica", "manuscrita", "gruesa", "ancha"]);
   assert.deepStrictEqual(Story.STICKER_POSICIONES, ["abajo", "centro", "arriba"]);
   // Una encuesta vacía no se puede guardar: mínimo dos opciones.
   assert.strictEqual(Story.MAX_STICKER_OPCIONES, 4);
@@ -344,6 +345,28 @@ test("la música se resuelve contra el catálogo, no se acepta del cliente", () 
   assert.match(rutas, /router\.post\("\/:storyId\/stickers\/:index\/vote"/);
   assert.match(rutas, /code: "OWN_POLL"/);
   assert.match(rutas, /\$pull: \{ \[`stickers\.\$\{posicion\}\.votes`\]/);
+});
+
+test("el texto sobre la imagen guarda su tipo de letra, y solo los válidos", () => {
+  const conLetra = parseStoryPayload({
+    media: { url: "/uploads/media/a.jpg", mimeType: "image/jpeg" },
+    stickers: [{ type: "texto", text: "buenas noches", fuente: "manuscrita" }]
+  });
+  assert.deepEqual(conLetra.stickers, [{ type: "texto", text: "buenas noches", position: "centro", fuente: "manuscrita" }]);
+
+  // Una letra inventada no rompe la historia: cae en la clásica.
+  const inventada = parseStoryPayload({
+    media: { url: "/uploads/media/a.jpg", mimeType: "image/jpeg" },
+    stickers: [{ type: "texto", text: "hola", fuente: "comic-sans" }]
+  });
+  assert.equal(inventada.stickers[0].fuente, "clasica");
+
+  // Sin texto no hay sticker.
+  const vacio = parseStoryPayload({
+    media: { url: "/uploads/media/a.jpg", mimeType: "image/jpeg" },
+    stickers: [{ type: "texto", text: "   " }]
+  });
+  assert.match(vacio.error, /necesita un texto/);
 });
 
 test("un emoji es un sticker más: se guarda como dato y se puede mover de franja", () => {

@@ -33,6 +33,7 @@ const {
   MAX_STICKERS,
   STICKER_TYPES,
   STICKER_POSICIONES,
+  STICKER_FUENTES,
   MAX_STICKER_TEXTO,
   MAX_STICKER_OPCIONES,
   MAX_MUSICA_TITULO
@@ -131,6 +132,12 @@ function parseStoryStickers(value) {
     }
     if (type === "mention" && /\s/.test(limpio)) {
       return { error: "Una mención no puede llevar espacios" };
+    }
+
+    if (type === "texto") {
+      const fuente = STICKER_FUENTES.includes(raw.fuente) ? raw.fuente : "clasica";
+      stickers.push({ type, text: limpio, position, fuente });
+      continue;
     }
 
     stickers.push({ type, text: limpio, position });
@@ -287,6 +294,7 @@ function normalizeStory(story, viewerId = "") {
       type: sticker.type,
       text: sticker.text || "",
       position: sticker.position || "centro",
+      ...(sticker.type === "texto" ? { fuente: sticker.fuente || "clasica" } : {}),
       ...(sticker.type === "poll" ? {
         options: (sticker.options || []).map((opcion) => ({
           label: opcion.label,

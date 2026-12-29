@@ -31,8 +31,10 @@ const MAX_VIEWERS_LISTED = 200;
 const ARCHIVE_LIMIT = 50;
 // Stickers y música (bloque 1.3).
 const MAX_STICKERS = 12;
-const STICKER_TYPES = ["location", "mention", "hashtag", "poll", "question", "music", "emoji"];
+const STICKER_TYPES = ["location", "mention", "hashtag", "poll", "question", "music", "emoji", "texto"];
 const STICKER_POSICIONES = ["abajo", "centro", "arriba"];
+// Tipos de letra del texto sobre la imagen.
+const STICKER_FUENTES = ["clasica", "manuscrita", "gruesa", "ancha"];
 const MAX_STICKER_TEXTO = 120;
 const MAX_STICKER_OPCIONES = 4;
 const MAX_MUSICA_TITULO = 120;
@@ -165,6 +167,12 @@ const storyStickerSchema = new mongoose.Schema(
       type: String,
       enum: STICKER_POSICIONES,
       default: "centro"
+    },
+    // Solo el texto libre: con qué letra se pinta.
+    fuente: {
+      type: String,
+      enum: STICKER_FUENTES,
+      default: "clasica"
     },
     // Encuestas: quién votó qué. Se usa para no votar dos veces y para el
     // conteo; nunca se expone la lista de votantes.
@@ -344,6 +352,7 @@ module.exports.MAX_VIEWERS_LISTED = MAX_VIEWERS_LISTED;
 module.exports.MAX_STICKERS = MAX_STICKERS;
 module.exports.STICKER_TYPES = STICKER_TYPES;
 module.exports.STICKER_POSICIONES = STICKER_POSICIONES;
+module.exports.STICKER_FUENTES = STICKER_FUENTES;
 module.exports.MAX_STICKER_TEXTO = MAX_STICKER_TEXTO;
 module.exports.MAX_STICKER_OPCIONES = MAX_STICKER_OPCIONES;
 module.exports.MAX_MUSICA_TITULO = MAX_MUSICA_TITULO;

@@ -24,6 +24,14 @@ const POSICIONES = {
   abajo: "is-bottom"
 };
 
+// Los mismos tipos de letra que el creador, para que el texto se vea igual.
+const FUENTES_TEXTO = {
+  clasica: { fontFamily: "system-ui, -apple-system, 'Segoe UI', sans-serif", fontWeight: 700, fontStyle: "normal" },
+  manuscrita: { fontFamily: "'Segoe Script', 'Bradley Hand', cursive", fontWeight: 600, fontStyle: "normal" },
+  gruesa: { fontFamily: "Impact, 'Arial Black', sans-serif", fontWeight: 900, fontStyle: "normal" },
+  ancha: { fontFamily: "Georgia, 'Times New Roman', serif", fontWeight: 700, fontStyle: "italic" }
+};
+
 function Etiqueta({ sticker }) {
   if (sticker.type === "mention") {
     return (
@@ -41,6 +49,16 @@ function Etiqueta({ sticker }) {
   }
   if (sticker.type === "emoji") {
     return <span className="k-story-sticker" style={{ fontSize: "1.9rem", lineHeight: 1, padding: "6px 12px" }}>{sticker.text}</span>;
+  }
+  if (sticker.type === "texto") {
+    return (
+      <span
+        className="k-story-sticker"
+        style={{ background: "transparent", fontSize: "1.6rem", textShadow: "0 2px 12px rgba(0, 0, 0, 0.9)", ...(FUENTES_TEXTO[sticker.fuente] || FUENTES_TEXTO.clasica) }}
+      >
+        {sticker.text}
+      </span>
+    );
   }
   if (sticker.type === "location") {
     return <span className="k-story-sticker k-story-sticker-location">⌖ {sticker.text}</span>;

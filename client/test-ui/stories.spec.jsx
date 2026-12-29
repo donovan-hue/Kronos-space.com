@@ -222,7 +222,12 @@ test("el creador sube la media real y publica con audiencia de círculo", async 
   // La audiencia vive en el icono del planeta, no en un desplegable suelto.
   fireEvent.click(screen.getByRole("button", { name: "Audiencia: Todo el mundo" }));
   fireEvent.click(screen.getByRole("button", { name: "Un círculo" }));
-  fireEvent.change(await screen.findByLabelText("Círculo de la historia"), { target: { value: "circle-1" } });
+  // Esperar a que la lista de círculos esté cargada: si se cambia el valor
+  // antes de que exista la opción, el <select> se queda vacío y la publicación
+  // se detiene sin subir nada (era el fallo intermitente en un CI cargado).
+  const selectorCirculo = await screen.findByLabelText("Círculo de la historia");
+  await screen.findByRole("option", { name: "Equipo" });
+  fireEvent.change(selectorCirculo, { target: { value: "circle-1" } });
 
   fireEvent.click(screen.getByRole("button", { name: "Publicar historia" }));
 

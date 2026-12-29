@@ -54,6 +54,16 @@ test("toda actualización por pipeline declara updatePipeline: true (Mongoose 9)
   assert.deepEqual(sinDeclarar, [], `pipeline sin updatePipeline: ${sinDeclarar.join(", ")}`);
 });
 
+test("el tipo MIME de la copia durable vive en metadata (driver 7)", () => {
+  const fuente = fs.readFileSync(path.join(RAIZ, "config", "durableUploads.js"), "utf8");
+
+  // Al escribir: el driver 7 ignora `contentType` de arriba, así que tiene que
+  // quedar en `metadata`.
+  assert.match(fuente, /metadata:\s*\{[\s\S]{0,200}contentType:/, "la subida debe guardar el MIME en metadata");
+  // Al servir: se lee metadata primero y se acepta el campo antiguo.
+  assert.match(fuente, /file\.metadata\?\.contentType \|\| file\.contentType/, "la lectura debe preferir metadata");
+});
+
 test("el servidor corre con Mongoose 9: la guarda tiene sentido", () => {
   const paquete = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "package.json"), "utf8"));
   assert.match(paquete.dependencies.mongoose, /^\^9\./);

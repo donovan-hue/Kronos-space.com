@@ -7,6 +7,7 @@ import { getCircles } from "../../../services/circlesService";
 import { obtenerCatalogoMusica } from "../../../services/musicService";
 import { storySchema, STORY_AUDIENCE_TYPES } from "../../../schemas";
 import { searchUsers } from "../../../services/usersService";
+import { getTendencias } from "../../../services/discoveryService";
 import MediaFraming from "../../../components/media/MediaFraming";
 import IconoCromo from "../../../components/ui/IconoCromo";
 import { ENCUADRE_INICIAL, enfoqueDesdeEncuadre } from "../../../lib/encuadre";
@@ -19,7 +20,7 @@ import { ENCUADRE_INICIAL, enfoqueDesdeEncuadre } from "../../../lib/encuadre";
 const PANELES_STICKER = ["emojis", "mencion", "etiqueta", "ubicacion", "pregunta", "texto"];
 // Los que se escriben sobre la imagen: al pulsarlos aparece el cursor (sin
 // barra ni caja) y el teclado.
-const PANELES_TEXTO = ["texto", "etiqueta", "ubicacion", "pregunta"];
+const PANELES_TEXTO = ["texto", "ubicacion", "pregunta"];
 const TIPO_POR_PANEL = { texto: "texto", etiqueta: "hashtag", ubicacion: "location", pregunta: "question" };
 const NOMBRE_EDITOR = {
   texto: "Texto sobre la imagen",
@@ -42,7 +43,8 @@ function estiloFuente(id) {
   return { fontFamily: fuente.familia, fontWeight: fuente.peso, fontStyle: fuente.estilo };
 }
 
-// Recomendaciones para el icono #: se toca una y queda puesta.
+// Respaldo del icono # cuando la semana aún no tiene temas: son sugerencias,
+// sin cifras inventadas. Si hay tendencias reales, mandan las reales.
 const SUGERENCIAS_HASHTAG = ["Kronos", "Tlaquepaque", "música", "noche", "viaje", "comida", "arte", "lluvia", "memes", "fútbol"];
 
 const EMOJIS = [
@@ -142,6 +144,8 @@ export default function StoryCreator({ open, onClose, onCreated }) {
   const [musicaInicio, setMusicaInicio] = useState(0);
   const [audienciaAbierta, setAudienciaAbierta] = useState(false);
   const [busquedaAmigo, setBusquedaAmigo] = useState("");
+  const [tendencias, setTendencias] = useState([]);
+  const [cargandoTendencias, setCargandoTendencias] = useState(false);
   const [amigos, setAmigos] = useState([]);
   const [buscandoAmigos, setBuscandoAmigos] = useState(false);
   const [panel, setPanel] = useState("");
@@ -232,11 +236,32 @@ export default function StoryCreator({ open, onClose, onCreated }) {
   }, [panel, busquedaAmigo]);
 
   // Al pulsar un icono de texto, el cursor aparece sobre la imagen y el teclado
-  // se abre solo: nada de barras ni cajas.
+  // se abre solo: nada de barras ni cajas. Con «#» la barra va en el panel.
   useEffect(() => {
-    if (!PANELES_TEXTO.includes(panel)) return undefined;
+    if (![...PANELES_TEXTO, "etiqueta"].includes(panel)) return undefined;
     const temporizador = setTimeout(() => textoRef.current?.focus(), 40);
     return () => clearTimeout(temporizador);
+  }, [panel]);
+
+  // Etiquetas por alcance real: personas distintas y publicaciones de los
+  // últimos siete días. Sin datos, se ofrecen sugerencias sin cifras.
+  useEffect(() => {
+    if (panel !== "etiqueta") return undefined;
+    let vivo = true;
+    setCargandoTendencias(true);
+    getTendencias({ dias: 7, limite: 10 })
+      .then(({ tendencias: filas }) => {
+        if (vivo) setTendencias(Array.isArray(filas) ? filas : []);
+      })
+      .catch(() => {
+        if (vivo) setTendencias([]);
+      })
+      .finally(() => {
+        if (vivo) setCargandoTendencias(false);
+      });
+    return () => {
+      vivo = false;
+    };
   }, [panel]);
 
   useEffect(() => {
@@ -302,11 +327,12 @@ export default function StoryCreator({ open, onClose, onCreated }) {
     setError("");
   }
 
-  function agregarMencionOHashtag(tema) {
+  function agregarEtiqueta(tema) {
     if (stickers.length >= 12) return;
-    const limpio = tema.trim().replace(/^[@#]+/, "");
+    const limpio = String(tema || "").trim().replace(/^[@#]+/, "").slice(0, 120);
     if (!limpio) return;
     setStickers((actual) => [...actual, { type: "hashtag", text: limpio, position: "centro" }]);
+    setStickerTexto("");
     setError("");
   }
 
@@ -535,19 +561,75 @@ export default function StoryCreator({ open, onClose, onCreated }) {
       )}
 
       {panel === "etiqueta" && (
-        <div role="group" aria-label="Hashtags recomendados" style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-          {SUGERENCIAS_HASHTAG.map((tema) => (
+        <div style={{ display: "grid", gap: 8 }}>
+          {/* La barra es para escribir la etiqueta que quiera la persona. */}
+          <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+            <input
+              ref={textoRef}
+              value={stickerTexto}
+              onChange={(event) => setStickerTexto(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  agregarSticker();
+                }
+              }}
+              maxLength={120}
+              autoFocus
+              spellCheck={false}
+              aria-label="Escribir etiqueta"
+              style={{ flex: 1, minWidth: 0 }}
+            />
             <button
-              key={tema}
               type="button"
-              className="k-button k-button-ghost"
-              onClick={() => agregarMencionOHashtag(tema)}
-              aria-label={`Añadir etiqueta ${tema}`}
-              style={{ padding: "4px 10px", borderRadius: 999 }}
+              className="k-button k-button-secondary"
+              onClick={agregarSticker}
+              disabled={!stickerTexto.trim() || stickers.length >= 12}
+              aria-label="Añadir la etiqueta escrita"
             >
-              #{tema}
+              Añadir
             </button>
-          ))}
+          </div>
+
+          {cargandoTendencias && <small className="k-muted">Buscando las etiquetas con más alcance…</small>}
+
+          {!cargandoTendencias && tendencias.length > 0 && (
+            <div role="group" aria-label="Etiquetas recomendadas por alcance" style={{ display: "grid", gap: 4 }}>
+              {tendencias.map((tema) => (
+                <button
+                  key={tema.tag}
+                  type="button"
+                  className="k-button k-button-ghost"
+                  onClick={() => agregarEtiqueta(tema.tag)}
+                  aria-label={`Añadir etiqueta ${tema.tag}`}
+                  style={{ width: "100%", justifyContent: "space-between", gap: 8, padding: "6px 10px" }}
+                >
+                  <span>#{tema.tag}</span>
+                  <small className="k-muted">
+                    {Number(tema.autores) || 0} {Number(tema.autores) === 1 ? "persona" : "personas"} · {Number(tema.publicaciones) || 0}{" "}
+                    {Number(tema.publicaciones) === 1 ? "publicación" : "publicaciones"}
+                  </small>
+                </button>
+              ))}
+            </div>
+          )}
+
+          {!cargandoTendencias && tendencias.length === 0 && (
+            <div role="group" aria-label="Etiquetas sugeridas" style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+              {SUGERENCIAS_HASHTAG.map((tema) => (
+                <button
+                  key={tema}
+                  type="button"
+                  className="k-button k-button-ghost"
+                  onClick={() => agregarEtiqueta(tema)}
+                  aria-label={`Añadir etiqueta ${tema}`}
+                  style={{ padding: "4px 10px", borderRadius: 999 }}
+                >
+                  #{tema}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       )}
 

@@ -10,6 +10,7 @@ import * as postsService from "../src/services/postsService";
 import * as circlesService from "../src/services/circlesService";
 import * as authStorage from "../src/services/authStorage";
 import * as usersService from "../src/services/usersService";
+import * as discoveryService from "../src/services/discoveryService";
 
 vi.mock("../src/services/storiesService", () => ({
   createStory: vi.fn(),
@@ -42,6 +43,10 @@ vi.mock("../src/services/authStorage", () => ({
 
 vi.mock("../src/services/usersService", () => ({
   searchUsers: vi.fn()
+}));
+
+vi.mock("../src/services/discoveryService", () => ({
+  getTendencias: vi.fn()
 }));
 
 const ME = { _id: "user-me", username: "donovan", displayName: "Donovan", avatar: "" };
@@ -79,6 +84,7 @@ beforeEach(() => {
   postsService.uploadMedia.mockResolvedValue({ url: "/uploads/media/subida.jpg", type: "image", mimeType: "image/jpeg", size: 900 });
   circlesService.getCircles.mockResolvedValue([{ _id: "circle-1", name: "Equipo" }]);
   usersService.searchUsers.mockResolvedValue({ users: [] });
+  discoveryService.getTendencias.mockResolvedValue({ tendencias: [], motivo: "" });
 });
 
 afterEach(() => cleanup());
@@ -276,10 +282,11 @@ test("un sticker se coloca en su franja y viaja con la historia", async () => {
   const file = new File(["imagen"], "historia.jpg", { type: "image/jpeg" });
   fireEvent.change(screen.getByLabelText("Imagen o video de la historia"), { target: { files: [file] } });
 
-  // Cada icono del raíl abre lo suyo: «Etiqueta» pone el cursor sobre la imagen.
+  // Cada icono del raíl abre lo suyo: «Etiqueta» trae su barra.
   fireEvent.click(screen.getByRole("button", { name: "Etiqueta" }));
-  fireEvent.change(screen.getByLabelText("Etiqueta para la historia"), { target: { value: "noche" } });
-  fireEvent.keyDown(screen.getByLabelText("Etiqueta para la historia"), { key: "Enter" });
+  const barraEtiqueta = screen.getByLabelText("Escribir etiqueta");
+  fireEvent.change(barraEtiqueta, { target: { value: "noche" } });
+  fireEvent.keyDown(barraEtiqueta, { key: "Enter" });
 
   // Arrastrar no se puede probar en jsdom, pero las flechas hacen lo mismo y
   // dicen en qué franja está el sticker.
@@ -315,7 +322,7 @@ test("cada icono abre su panel y solo eso: sin textos ni botones de otras seccio
   expect(screen.getByRole("group", { name: "Banco de emojis" })).toBeTruthy();
   expect(screen.queryByText(/Tres franjas/)).toBeNull();
   expect(screen.queryByLabelText("Buscar amigo para mencionar")).toBeNull();
-  expect(screen.queryByLabelText("Etiqueta para la historia")).toBeNull();
+  expect(screen.queryByLabelText("Escribir etiqueta")).toBeNull();
   expect(screen.queryByRole("button", { name: "Añadir" })).toBeNull();
   // El icono de la encuesta ya no está.
   expect(screen.queryByRole("button", { name: "Encuesta" })).toBeNull();
@@ -327,14 +334,42 @@ test("cada icono abre su panel y solo eso: sin textos ni botones de otras seccio
   expect(screen.queryByRole("group", { name: "Banco de emojis" })).toBeNull();
 
   fireEvent.click(screen.getByRole("button", { name: "Etiqueta" }));
-  // Escribir es sobre la imagen: cursor visible, sin barra ni caja.
-  const editor = screen.getByLabelText("Etiqueta para la historia");
-  expect(editor.getAttribute("placeholder")).toBeNull();
-  expect(editor.style.outline).toBe("none");
-  expect(editor.style.background).toBe("transparent");
+  // El icono # trae barra para escribir la etiqueta propia…
+  expect(screen.getByLabelText("Escribir etiqueta")).toBeTruthy();
   expect(screen.queryByLabelText("Buscar amigo para mencionar")).toBeNull();
-  // Y el icono # recomienda etiquetas para tocar.
-  expect(screen.getByRole("group", { name: "Hashtags recomendados" })).toBeTruthy();
+  // …y recomendaciones para tocar debajo (sin datos aún, sugerencias).
+  expect(await screen.findByRole("group", { name: "Etiquetas sugeridas" })).toBeTruthy();
+});
+
+test("el icono # abre la barra para escribir la etiqueta y la añade al pulsar Añadir", async () => {
+  render(
+    <MemoryRouter>
+      <StoryCreator open onClose={vi.fn()} onCreated={vi.fn()} />
+    </MemoryRouter>
+  );
+
+  const file = new File(["imagen"], "historia.jpg", { type: "image/jpeg" });
+  fireEvent.change(screen.getByLabelText("Imagen o video de la historia"), { target: { files: [file] } });
+
+  fireEvent.click(screen.getByRole("button", { name: "Etiqueta" }));
+  const barra = screen.getByLabelText("Escribir etiqueta");
+  // La barra nace vacía y sin texto de relleno.
+  expect(barra.value).toBe("");
+  expect(barra.getAttribute("placeholder")).toBeNull();
+
+  fireEvent.change(barra, { target: { value: "playa" } });
+  fireEvent.click(screen.getByRole("button", { name: "Añadir la etiqueta escrita" }));
+
+  expect(screen.getByRole("button", { name: "Mover sticker playa" })).toBeTruthy();
+
+  fireEvent.click(screen.getByRole("button", { name: "Siguiente" }));
+  fireEvent.click(screen.getByRole("button", { name: "Publicar historia" }));
+
+  await waitFor(() =>
+    expect(storiesService.createStory).toHaveBeenCalledWith(
+      expect.objectContaining({ stickers: [{ type: "hashtag", text: "playa", position: "centro" }] })
+    )
+  );
 });
 
 test("el texto se escribe sobre la imagen con el tipo de letra elegido", async () => {
@@ -368,7 +403,15 @@ test("el texto se escribe sobre la imagen con el tipo de letra elegido", async (
   );
 });
 
-test("las etiquetas recomendadas se añaden con un toque", async () => {
+test("las etiquetas recomendadas se ordenan por alcance y se añaden con un toque", async () => {
+  discoveryService.getTendencias.mockResolvedValue({
+    tendencias: [
+      { tag: "musica", label: "#musica", autores: 12, publicaciones: 30, ruta: "/hashtag/musica" },
+      { tag: "noche", label: "#noche", autores: 4, publicaciones: 7, ruta: "/hashtag/noche" }
+    ],
+    motivo: ""
+  });
+
   render(
     <MemoryRouter>
       <StoryCreator open onClose={vi.fn()} onCreated={vi.fn()} />
@@ -379,11 +422,13 @@ test("las etiquetas recomendadas se añaden con un toque", async () => {
   fireEvent.change(screen.getByLabelText("Imagen o video de la historia"), { target: { files: [file] } });
 
   fireEvent.click(screen.getByRole("button", { name: "Etiqueta" }));
-  fireEvent.click(screen.getByRole("button", { name: "Añadir etiqueta música" }));
+  // El alcance sale del servidor: personas y publicaciones, sin inventarlo.
+  await waitFor(() => expect(discoveryService.getTendencias).toHaveBeenCalled());
+  expect(screen.getByRole("group", { name: "Etiquetas recomendadas por alcance" })).toBeTruthy();
+  expect(screen.getByText(/12 personas · 30 publicaciones/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Añadir etiqueta musica" }));
 
-  // El chip sobre la imagen y la recomendación comparten texto: el sticker es
-  // el botón.
-  expect(screen.getByRole("button", { name: "Mover sticker música" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Mover sticker musica" })).toBeTruthy();
 });
 
 test("el banco de emojis añade un sticker que viaja con la historia", async () => {

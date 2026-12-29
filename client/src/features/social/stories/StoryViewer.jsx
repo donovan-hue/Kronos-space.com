@@ -302,10 +302,22 @@ export default function StoryViewer({ groups, startGroupIndex = 0, startStoryInd
   if (!story) return null;
 
   const mediaLabel = story.media.alt || story.caption || (story.media.type === "video" ? "Video de la historia" : "Imagen de la historia");
+  // El encuadre elegido al crearla: a pantalla completa la media se recorta, y
+  // este punto es el que queda en el centro (por defecto, el centro mismo).
+  const focalPoint = story.media.focalPoint || { x: 0.5, y: 0.5 };
+  const estiloMedia = {
+    width: "100%",
+    height: "100%",
+    objectFit: "cover",
+    objectPosition: `${Math.round(focalPoint.x * 100)}% ${Math.round(focalPoint.y * 100)}%`
+  };
 
   return createPortal(
     <div className="k-story-viewer" role="dialog" aria-modal="true" aria-label={`Historia de ${group.author.displayName || group.author.username}`}>
-      <div className="k-story-frame">
+      <div
+        className="k-story-frame"
+        style={{ width: "100%", height: "100%", maxWidth: "none", border: 0, borderRadius: 0, background: "#000" }}
+      >
         <div className="k-story-progress" aria-hidden="true">
           {group.stories.map((item, index) => (
             <span key={item._id} className="k-story-progress-segment">
@@ -367,11 +379,12 @@ export default function StoryViewer({ groups, startGroupIndex = 0, startStoryInd
               muted={muted}
               onEnded={advance}
               aria-label={mediaLabel}
+              style={estiloMedia}
             >
               <source src={mediaUrl(story.media.url)} />
             </video>
           ) : (
-            <img key={story._id} className="k-story-media" src={mediaUrl(story.media.url)} alt={mediaLabel} />
+            <img key={story._id} className="k-story-media" src={mediaUrl(story.media.url)} alt={mediaLabel} style={estiloMedia} />
           )}
 
           <button type="button" className="k-story-nav k-story-nav-prev" onClick={back} aria-label="Historia anterior" />

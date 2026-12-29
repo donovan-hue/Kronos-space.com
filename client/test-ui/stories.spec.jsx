@@ -125,6 +125,33 @@ test("el visor marca la historia como vista, navega y responde en privado", asyn
   expect(await screen.findByText("Respuesta enviada.")).toBeTruthy();
 });
 
+test("la historia ocupa la pantalla y respeta el encuadre guardado", async () => {
+  storiesService.getStoryTray.mockResolvedValue([
+    {
+      author: ANA,
+      stories: [story({ _id: "ana-encuadre", media: { url: "/uploads/media/ana.jpg", type: "image", mimeType: "image/jpeg", alt: "Playa", focalPoint: { x: 0.25, y: 0.8 } } })],
+      hasUnseen: true,
+      latestAt: new Date().toISOString()
+    }
+  ]);
+
+  render(
+    <MemoryRouter>
+      <StoriesBar />
+    </MemoryRouter>
+  );
+
+  fireEvent.click(await screen.findByRole("button", { name: "Historias de Ana" }));
+
+  const foto = await screen.findByAltText("Playa");
+  // Pantalla completa: cubre el marco, no la cajita con bandas negras.
+  expect(foto.style.objectFit).toBe("cover");
+  expect(foto.style.width).toBe("100%");
+  expect(foto.style.height).toBe("100%");
+  // Y el punto elegido al crearla es el que queda centrado.
+  expect(foto.style.objectPosition).toBe("25% 80%");
+});
+
 test("el visor del autor muestra actividad, carga respuestas y elimina con confirmación", async () => {
   const own = story({ _id: "own-1", mine: true, author: ME, viewed: true, viewsCount: 3, repliesCount: 1 });
   storiesService.getStoryTray.mockResolvedValue([
@@ -225,6 +252,8 @@ test("la vista previa de la historia no es el selector de archivos", async () =>
   expect(vista.closest("label")).toBeNull();
   expect(screen.getByText("Cambiar imagen o video")).toBeTruthy();
   expect(screen.getByLabelText("Zoom de la imagen")).toBeTruthy();
+  // Pantalla completa: la foto llena la pantalla en vez de un cuadrito.
+  expect(vista.style.objectFit).toBe("cover");
 
   crear.mockRestore();
 });
@@ -241,6 +270,8 @@ test("un sticker se coloca en su franja y viaja con la historia", async () => {
   const file = new File(["imagen"], "historia.jpg", { type: "image/jpeg" });
   fireEvent.change(screen.getByLabelText("Imagen o video de la historia"), { target: { files: [file] } });
 
+  // El constructor de stickers vive en el raíl derecho.
+  fireEvent.click(screen.getByRole("button", { name: "Stickers" }));
   fireEvent.change(screen.getByLabelText("Texto del sticker"), { target: { value: "noche" } });
   fireEvent.click(screen.getByRole("button", { name: "Añadir" }));
 

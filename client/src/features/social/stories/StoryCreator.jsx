@@ -1,6 +1,6 @@
 import { createPortal } from "react-dom";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, ChevronUp, Globe2, X } from "lucide-react";
+import { ChevronDown, ChevronUp, Globe2, ImagePlus, Music, SmilePlus, Type, X } from "lucide-react";
 import { uploadMedia } from "../../../services/postsService";
 import { createStory } from "../../../services/storiesService";
 import { getCircles } from "../../../services/circlesService";
@@ -8,7 +8,7 @@ import { obtenerCatalogoMusica } from "../../../services/musicService";
 import { storySchema, STORY_AUDIENCE_TYPES } from "../../../schemas";
 import MediaFraming from "../../../components/media/MediaFraming";
 import IconoCromo from "../../../components/ui/IconoCromo";
-import { ENCUADRE_INICIAL } from "../../../lib/encuadre";
+import { ENCUADRE_INICIAL, enfoqueDesdeEncuadre } from "../../../lib/encuadre";
 
 // Stickers (bloque 1.3). No se suben imágenes: se guardan datos y la historia
 // los pinta con sus estilos, así una mención es un enlace de verdad y una
@@ -21,9 +21,7 @@ const STICKER_TIPOS = [
 ];
 
 // El servidor solo acepta tres franjas (`position`), no coordenadas libres: así
-// un sticker nunca queda fuera del marco en una pantalla pequeña. El creador
-// arrastra entre esas tres franjas y manda la que toca; antes no mandaba
-// ninguna y todos caían en «centro».
+// un sticker nunca queda fuera del marco en una pantalla pequeña.
 const FRANJAS = ["arriba", "centro", "abajo"];
 const CLASES_FRANJA = { arriba: "is-top", centro: "is-middle", abajo: "is-bottom" };
 
@@ -48,23 +46,49 @@ function textoSticker(sticker) {
   return sticker.text;
 }
 
+/** Botón del raíl: icono cromo y nada más, con su nombre accesible. */
+function BotonRail({ etiqueta, Icono, onClick, activo = false }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={etiqueta}
+      aria-pressed={activo}
+      title={etiqueta}
+      style={{
+        width: 46,
+        height: 46,
+        display: "grid",
+        placeItems: "center",
+        borderRadius: "50%",
+        border: "1px solid rgba(255, 255, 255, 0.28)",
+        background: activo ? "rgba(255, 255, 255, 0.18)" : "rgba(0, 0, 0, 0.45)",
+        color: "#fff",
+        backdropFilter: "blur(6px)",
+        cursor: "pointer"
+      }}
+    >
+      <IconoCromo Icono={Icono} size={22} />
+    </button>
+  );
+}
+
 /**
- * STORIES — creador.
+ * STORIES — creador a pantalla completa.
  *
- * Sube el archivo con el endpoint de media existente y crea la historia
- * referenciando la URL ya alojada en Kronos. La expiración (24 h) la
- * decide el servidor; aquí solo se elige media, textos y audiencia.
+ * La foto ocupa toda la pantalla, como en TikTok: lo que se ve es lo que se
+ * publica. Antes era una tarjeta con un cuadrito, y encima la vista previa
+ * *era* el selector de archivos, así que tocarla volvía a abrir la galería.
  *
- * Dos pasos: primero el medio (donde se mira, se mueve y se colocan los
- * stickers), después los detalles. Antes era un formulario largo y la foto de
- * vista previa *era* el selector de archivos: tocarla volvía a abrir la
- * galería, así que no se podía ni mirar.
+ * Dos pasos: 1) medio —mirar, mover, colocar stickers— y 2) detalles —textos,
+ * audiencia, reacciones y música—. Los iconos viven en un raíl a la derecha.
  */
 export default function StoryCreator({ open, onClose, onCreated }) {
   const [paso, setPaso] = useState(1);
   const [file, setFile] = useState(null);
   const [previewUrl, setPreviewUrl] = useState("");
   const [encuadre, setEncuadre] = useState(ENCUADRE_INICIAL);
+  const [focalPoint, setFocalPoint] = useState(null);
   const [alt, setAlt] = useState("");
   const [caption, setCaption] = useState("");
   const [audienceType, setAudienceType] = useState("public");
@@ -85,11 +109,14 @@ export default function StoryCreator({ open, onClose, onCreated }) {
   const [musicaId, setMusicaId] = useState("");
   const [musicaInicio, setMusicaInicio] = useState(0);
   const [audienciaAbierta, setAudienciaAbierta] = useState(false);
+  const [panel, setPanel] = useState("");
   const inputRef = useRef(null);
   const objectUrlRef = useRef("");
   const lienzoRef = useRef(null);
   const arrastreRef = useRef(null);
   const franjaTocadaRef = useRef("");
+  const capturaRef = useRef(null);
+  const musicaRef = useRef(null);
 
   const isVideo = useMemo(() => Boolean(file && file.type.startsWith("video/")), [file]);
 
@@ -99,6 +126,7 @@ export default function StoryCreator({ open, onClose, onCreated }) {
     setFile(null);
     setPreviewUrl("");
     setEncuadre(ENCUADRE_INICIAL);
+    setFocalPoint(null);
     setAlt("");
     setCaption("");
     setAudienceType("public");
@@ -116,6 +144,7 @@ export default function StoryCreator({ open, onClose, onCreated }) {
     setMusicaInicio(0);
     setBusquedaMusica("");
     setAudienciaAbierta(false);
+    setPanel("");
     let cancelled = false;
     // El catálogo es opcional: si falla, se publica la historia sin música y
     // la pantalla lo dice, en vez de bloquear la publicación.
@@ -159,6 +188,7 @@ export default function StoryCreator({ open, onClose, onCreated }) {
     }
     setFile(selected);
     setEncuadre(ENCUADRE_INICIAL);
+    setFocalPoint(null);
     setStickers((actual) => actual.map((sticker) => ({ ...sticker, position: "centro" })));
     if (typeof URL.createObjectURL === "function") {
       const url = URL.createObjectURL(selected);
@@ -177,6 +207,7 @@ export default function StoryCreator({ open, onClose, onCreated }) {
     setFile(null);
     setPreviewUrl("");
     setEncuadre(ENCUADRE_INICIAL);
+    setFocalPoint(null);
     setPaso(1);
     if (inputRef.current) inputRef.current.value = "";
   }
@@ -247,6 +278,11 @@ export default function StoryCreator({ open, onClose, onCreated }) {
     event.currentTarget.releasePointerCapture?.(event.pointerId);
   }
 
+  function alCambiarEncuadre(siguiente, enfoque) {
+    setEncuadre(siguiente);
+    setFocalPoint(enfoque || null);
+  }
+
   function irADetalles() {
     if (!file) {
       setError("Elige una imagen o un video para tu historia.");
@@ -284,13 +320,22 @@ export default function StoryCreator({ open, onClose, onCreated }) {
     setError("");
     try {
       const uploaded = await uploadMedia(file);
+      const enfoqueFinal = focalPoint || enfoqueDesdeEncuadre(encuadre, {
+        ancho: uploaded.width || 0,
+        alto: uploaded.height || 0,
+        anchoMarco: 0,
+        altoMarco: 0
+      });
       const story = await createStory({
         media: {
           url: uploaded.url,
           type: uploaded.type,
           mimeType: uploaded.mimeType || file.type || "",
           size: uploaded.size || file.size || 0,
-          alt: parsed.data.alt
+          alt: parsed.data.alt,
+          // Solo viaja si la persona movió el encuadre: el centro (0.5, 0.5)
+          // es lo que el servidor pone por defecto.
+          ...(focalPoint && enfoqueFinal ? { focalPoint: enfoqueFinal } : {})
         },
         caption: parsed.data.caption,
         stickers,
@@ -311,13 +356,13 @@ export default function StoryCreator({ open, onClose, onCreated }) {
 
   const etiquetaAudiencia = ETIQUETA_AUDIENCIA[audienceType] || "Todo el mundo";
 
-  // El botón de «añadir sticker» se repite en los dos pasos: en el 1 para
-  // colocarlo sobre la foto, en el 2 para repasar la lista.
+  // El bloque de stickers sirve en los dos pasos: en el 1 para colocarlo sobre
+  // la foto, en el 2 para repasar la lista.
   const constructorStickers = (
-    <fieldset className="k-story-stickers">
+    <fieldset className="k-story-stickers" style={{ borderColor: "rgba(255,255,255,0.16)" }}>
       <legend>Stickers</legend>
       <p className="k-muted">
-        Se pintan sobre la historia en tres franjas —arriba, centro, abajo—: arrástralos sobre la foto o muévelos con las flechas.
+        Tres franjas —arriba, centro, abajo—: arrástralos sobre la foto o muévelos con las flechas.
       </p>
       <div className="k-story-sticker-add">
         <select value={stickerTipo} onChange={(event) => setStickerTipo(event.target.value)} aria-label="Tipo de sticker">
@@ -408,115 +453,277 @@ export default function StoryCreator({ open, onClose, onCreated }) {
   );
 
   return createPortal(
-    <div className="k-story-creator" role="dialog" aria-modal="true" aria-label="Crear historia">
-      <div className="k-story-creator-card">
-        <header className="k-story-creator-head">
-          <div>
-            <h2>Crear historia</h2>
-            <small className="k-muted" role="status">{paso === 1 ? "Paso 1 de 2 · imagen o video" : "Paso 2 de 2 · detalles"}</small>
+    <div
+      className="k-story-creator"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Crear historia"
+      style={{ padding: 0, placeItems: "stretch", background: "#000" }}
+    >
+      <div
+        className="k-story-creator-card"
+        style={{
+          position: "relative",
+          width: "100%",
+          height: "100%",
+          maxHeight: "none",
+          padding: 0,
+          borderRadius: 0,
+          border: 0,
+          overflow: "hidden",
+          background: "#000"
+        }}
+      >
+        {/* Capa 1: el medio ocupa toda la pantalla. */}
+        <div ref={lienzoRef} style={{ position: "absolute", inset: 0, background: "#000" }}>
+          {previewUrl ? (
+            <MediaFraming
+              pantallaCompleta
+              src={previewUrl}
+              tipo={isVideo ? "video" : "image"}
+              alt="Vista previa de la historia"
+              encuadre={encuadre}
+              onCambio={alCambiarEncuadre}
+              aviso="Así se verá a pantalla completa. Ver completa solo sirve para revisarla."
+            />
+          ) : (
+            <label
+              className="k-story-file-label"
+              style={{
+                position: "absolute",
+                inset: 0,
+                display: "grid",
+                placeItems: "center",
+                alignContent: "center",
+                padding: 24,
+                border: 0,
+                borderRadius: 0,
+                background: "radial-gradient(circle at 50% 40%, #16161f 0%, #05050a 70%)"
+              }}
+            >
+              <span className="k-story-creator-empty">
+                <strong>Elige una imagen o video</strong>
+                <small className="k-muted">JPG, PNG, WebP · MP4, WebM, MOV</small>
+              </span>
+              <input
+                ref={inputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime"
+                onChange={handleFileChange}
+                aria-label="Imagen o video de la historia"
+              />
+            </label>
+          )}
+
+          {/* Stickers sobre su franja. */}
+          {previewUrl &&
+            FRANJAS.map((franja) => {
+              const enFranja = stickers
+                .map((sticker, indice) => ({ sticker, indice }))
+                .filter(({ sticker }) => (sticker.position || "centro") === franja);
+
+              if (enFranja.length === 0) return null;
+
+              return (
+                <div key={franja} className={`k-story-sticker-slot ${CLASES_FRANJA[franja]}`} style={{ zIndex: 15 }}>
+                  {enFranja.map(({ sticker, indice }) => (
+                    <button
+                      key={`${sticker.type}-${franja}-${indice}`}
+                      type="button"
+                      className="k-story-sticker"
+                      aria-label={`Mover sticker ${sticker.text}`}
+                      title="Arrastra para cambiar de franja"
+                      onPointerDown={(event) => alPresionarSticker(event, indice)}
+                      onPointerMove={alMoverSticker}
+                      onPointerUp={alSoltarSticker}
+                      onPointerCancel={alSoltarSticker}
+                      style={{ cursor: "grab", touchAction: "none", background: "rgba(0, 0, 0, 0.72)" }}
+                    >
+                      {textoSticker(sticker)}
+                    </button>
+                  ))}
+                </div>
+              );
+            })}
+        </div>
+
+        {/* Capa 2: cabecera flotante. */}
+        <header
+          style={{
+            position: "absolute",
+            top: 0,
+            left: 0,
+            right: 0,
+            zIndex: 25,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 8,
+            padding: "10px 12px 18px",
+            background: "linear-gradient(to bottom, rgba(0, 0, 0, 0.72), rgba(0, 0, 0, 0))"
+          }}
+        >
+          <div style={{ display: "grid", gap: 2 }}>
+            <strong style={{ fontSize: "1rem" }}>Crear historia</strong>
+            <small className="k-muted" role="status">
+              {paso === 1 ? "Paso 1 de 2 · imagen o video" : "Paso 2 de 2 · detalles"}
+            </small>
           </div>
-          <button type="button" className="k-story-icon-button" onClick={onClose} aria-label="Cerrar creador de historias">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Cerrar creador de historias"
+            style={{
+              width: 40,
+              height: 40,
+              display: "grid",
+              placeItems: "center",
+              borderRadius: "50%",
+              border: "1px solid rgba(255, 255, 255, 0.28)",
+              background: "rgba(0, 0, 0, 0.5)",
+              color: "#fff",
+              cursor: "pointer"
+            }}
+          >
             <X size={20} />
           </button>
         </header>
 
+        {/* Capa 3: raíl de herramientas. */}
+        <nav
+          aria-label="Herramientas de la historia"
+          style={{
+            position: "absolute",
+            right: 10,
+            top: "50%",
+            transform: "translateY(-50%)",
+            zIndex: 25,
+            display: "grid",
+            gap: 12,
+            justifyItems: "center"
+          }}
+        >
+          {previewUrl && (
+            <label
+              title="Cambiar imagen o video"
+              style={{
+                width: 46,
+                height: 46,
+                display: "grid",
+                placeItems: "center",
+                borderRadius: "50%",
+                border: "1px solid rgba(255, 255, 255, 0.28)",
+                background: "rgba(0, 0, 0, 0.45)",
+                cursor: "pointer"
+              }}
+            >
+              <IconoCromo Icono={ImagePlus} size={22} />
+              <input
+                ref={inputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime"
+                onChange={handleFileChange}
+                aria-label="Imagen o video de la historia"
+                style={{ display: "none" }}
+              />
+              <span className="k-muted" style={{ position: "absolute", width: 1, height: 1, overflow: "hidden" }}>
+                Cambiar imagen o video
+              </span>
+            </label>
+          )}
+          <BotonRail
+            etiqueta="Stickers"
+            Icono={SmilePlus}
+            activo={panel === "stickers"}
+            onClick={() => {
+              setPanel((actual) => (actual === "stickers" ? "" : "stickers"));
+              setPaso(1);
+            }}
+          />
+          <BotonRail
+            etiqueta="Texto"
+            Icono={Type}
+            activo={panel === "texto"}
+            onClick={() => {
+              setPaso(2);
+              setPanel("texto");
+              setTimeout(() => capturaRef.current?.focus(), 0);
+            }}
+          />
+          <BotonRail
+            etiqueta={`Audiencia (${etiquetaAudiencia})`}
+            Icono={Globe2}
+            activo={audienciaAbierta}
+            onClick={() => {
+              setPaso(2);
+              setPanel("");
+              setAudienciaAbierta((abierta) => !abierta);
+            }}
+          />
+          <BotonRail
+            etiqueta="Música"
+            Icono={Music}
+            activo={panel === "musica"}
+            onClick={() => {
+              setPaso(2);
+              setPanel("musica");
+              setTimeout(() => musicaRef.current?.focus(), 0);
+            }}
+          />
+        </nav>
+
+        {/* Capa 4: pie. Paso 1 = acciones; paso 2 = hoja de detalles. */}
         {paso === 1 ? (
-          <section aria-label="Paso 1: imagen o video">
-            <p className="k-muted k-story-creator-hint">
-              Las historias duran 24 horas y después pasan a tu archivo personal.
-            </p>
-
-            {previewUrl ? (
-              <div ref={lienzoRef} style={{ position: "relative" }}>
-                <MediaFraming
-                  src={previewUrl}
-                  tipo={isVideo ? "video" : "image"}
-                  alt="Vista previa de la historia"
-                  encuadre={encuadre}
-                  onCambio={(siguiente) => setEncuadre(siguiente)}
-                  alto={360}
-                  mostrarModos={false}
-                  aviso="La historia se ve completa; arrastra o haz zoom solo para revisarla."
-                />
-                {FRANJAS.map((franja) => {
-                  const enFranja = stickers
-                    .map((sticker, indice) => ({ sticker, indice }))
-                    .filter(({ sticker }) => (sticker.position || "centro") === franja);
-
-                  if (enFranja.length === 0) return null;
-
-                  return (
-                    <div key={franja} className={`k-story-sticker-slot ${CLASES_FRANJA[franja]}`} style={{ zIndex: 5 }}>
-                      {enFranja.map(({ sticker, indice }) => (
-                        <button
-                          key={`${sticker.type}-${franja}-${indice}`}
-                          type="button"
-                          className="k-story-sticker"
-                          aria-label={`Mover sticker ${sticker.text}`}
-                          title="Arrastra para cambiar de franja"
-                          onPointerDown={(event) => alPresionarSticker(event, indice)}
-                          onPointerMove={alMoverSticker}
-                          onPointerUp={alSoltarSticker}
-                          onPointerCancel={alSoltarSticker}
-                          style={{ cursor: "grab", touchAction: "none", background: "rgba(0, 0, 0, 0.72)" }}
-                        >
-                          {textoSticker(sticker)}
-                        </button>
-                      ))}
-                    </div>
-                  );
-                })}
+          <div
+            style={{
+              position: "absolute",
+              left: 0,
+              right: 0,
+              bottom: 62,
+              zIndex: 26,
+              display: "flex",
+              justifyContent: "flex-end",
+              alignItems: "center",
+              gap: 8,
+              padding: "0 12px"
+            }}
+          >
+            {panel === "stickers" && (
+              <div style={{ position: "absolute", left: 12, right: 68, bottom: 56, maxHeight: "52vh", overflowY: "auto", padding: 10, borderRadius: 14, background: "rgba(8, 8, 12, 0.92)", border: "1px solid rgba(255,255,255,0.14)" }}>
+                {constructorStickers}
               </div>
-            ) : (
-              <label className="k-story-file-label">
-                <span className="k-story-creator-empty">
-                  <strong>Elige una imagen o video</strong>
-                  <small className="k-muted">JPG, PNG, WebP · MP4, WebM, MOV</small>
-                </span>
-                <input
-                  ref={inputRef}
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime"
-                  onChange={handleFileChange}
-                  aria-label="Imagen o video de la historia"
-                />
-              </label>
             )}
-
             {previewUrl && (
-              <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
-                <label className="k-button k-button-secondary" style={{ cursor: "pointer" }}>
-                  Cambiar imagen o video
-                  <input
-                    ref={inputRef}
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime"
-                    onChange={handleFileChange}
-                    aria-label="Imagen o video de la historia"
-                    style={{ display: "none" }}
-                  />
-                </label>
-                <button type="button" className="k-button k-button-ghost" onClick={quitarArchivo} disabled={uploading}>
-                  Quitar
-                </button>
-              </div>
+              <button type="button" className="k-button k-button-ghost" onClick={quitarArchivo} disabled={uploading}>
+                Quitar
+              </button>
             )}
-
-            {constructorStickers}
-
-            {error && <p className="k-story-error" role="alert">{error}</p>}
-
-            <div className="k-story-creator-actions">
-              <button type="button" className="k-button k-button-ghost" onClick={onClose} disabled={uploading}>
-                Cancelar
-              </button>
-              <button type="button" className="k-button k-button-primary" onClick={irADetalles} disabled={uploading}>
-                Siguiente
-              </button>
-            </div>
-          </section>
+            <button type="button" className="k-button k-button-primary" onClick={irADetalles} disabled={uploading}>
+              Siguiente
+            </button>
+          </div>
         ) : (
-          <form onSubmit={publish} noValidate>
+          <form
+            onSubmit={publish}
+            noValidate
+            style={{
+              position: "absolute",
+              left: 0,
+              right: 0,
+              bottom: 0,
+              zIndex: 26,
+              display: "grid",
+              gap: 10,
+              maxHeight: "64%",
+              overflowY: "auto",
+              padding: "14px 14px 18px",
+              borderTopLeftRadius: 18,
+              borderTopRightRadius: 18,
+              borderTop: "1px solid rgba(255,255,255,0.12)",
+              background: "rgba(8, 8, 12, 0.94)",
+              backdropFilter: "blur(10px)"
+            }}
+          >
             <label className="k-story-field">
               Texto alternativo
               <input
@@ -531,6 +738,7 @@ export default function StoryCreator({ open, onClose, onCreated }) {
             <label className="k-story-field">
               Texto de la historia
               <textarea
+                ref={capturaRef}
                 value={caption}
                 onChange={(event) => setCaption(event.target.value)}
                 maxLength={500}
@@ -561,7 +769,7 @@ export default function StoryCreator({ open, onClose, onCreated }) {
                       position: "absolute",
                       top: 34,
                       left: 0,
-                      zIndex: 6,
+                      zIndex: 30,
                       display: "grid",
                       gap: 4,
                       padding: 8,
@@ -613,15 +821,16 @@ export default function StoryCreator({ open, onClose, onCreated }) {
               </select>
             </label>
 
-            {constructorStickers}
+            {panel === "stickers" && constructorStickers}
 
-            <fieldset className="k-story-music">
+            <fieldset className="k-story-music" style={{ borderColor: "rgba(255,255,255,0.16)" }}>
               <legend>Música</legend>
               {catalogo.length === 0 ? (
                 <p className="k-muted">No hay música disponible en el catálogo.</p>
               ) : (
                 <div className="k-story-music-picker">
                   <input
+                    ref={musicaRef}
                     value={busquedaMusica}
                     onChange={(event) => setBusquedaMusica(event.target.value)}
                     placeholder="Buscar en el catálogo"
@@ -669,6 +878,16 @@ export default function StoryCreator({ open, onClose, onCreated }) {
               </button>
             </div>
           </form>
+        )}
+
+        {error && paso === 1 && (
+          <p
+            className="k-story-error"
+            role="alert"
+            style={{ position: "absolute", left: 12, right: 12, bottom: 112, zIndex: 27, margin: 0 }}
+          >
+            {error}
+          </p>
         )}
       </div>
     </div>,

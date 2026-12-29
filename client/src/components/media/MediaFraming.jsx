@@ -39,7 +39,10 @@ export default function MediaFraming({
   // En historias la foto se sirve completa (`object-fit: contain`), así que no
   // hay «Ver completa / Rellenar» que valga: solo se revisa con zoom y arrastre.
   mostrarModos = true,
-  aviso = ""
+  aviso = "",
+  // Ocupa toda la pantalla (historias, estilo TikTok): el marco se pega a los
+  // bordes y los controles flotan encima de la foto.
+  pantallaCompleta = false
 }) {
   const marcoRef = useRef(null);
   const arrastre = useRef(null);
@@ -130,7 +133,13 @@ export default function MediaFraming({
   };
 
   return (
-    <figure style={{ margin: 0, display: "grid", gap: 8 }}>
+    <figure
+      style={
+        pantallaCompleta
+          ? { margin: 0, position: "absolute", inset: 0 }
+          : { margin: 0, display: "grid", gap: 8 }
+      }
+    >
       <div
         ref={marcoRef}
         onPointerDown={alPresionar}
@@ -141,10 +150,10 @@ export default function MediaFraming({
         style={{
           position: "relative",
           overflow: "hidden",
-          height: alto,
-          borderRadius: 12,
-          border: "1px solid var(--k-border)",
-          background: "var(--k-surface-2)",
+          height: pantallaCompleta ? "100%" : alto,
+          borderRadius: pantallaCompleta ? 0 : 12,
+          border: pantallaCompleta ? "none" : "1px solid var(--k-border)",
+          background: pantallaCompleta ? "#000" : "var(--k-surface-2)",
           touchAction: "none"
         }}
       >
@@ -175,7 +184,25 @@ export default function MediaFraming({
         ) : null}
       </div>
 
-      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+      <div
+        style={
+          pantallaCompleta
+            ? {
+              position: "absolute",
+              left: 0,
+              right: 0,
+              bottom: 0,
+              zIndex: 10,
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              flexWrap: "wrap",
+              padding: "10px 12px 12px",
+              background: "linear-gradient(to top, rgba(0, 0, 0, 0.78), rgba(0, 0, 0, 0))"
+            }
+            : { display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }
+        }
+      >
         {mostrarModos && (
           <>
             <button
@@ -223,7 +250,15 @@ export default function MediaFraming({
         </button>
       </div>
 
-      <small className="k-muted" role="status">
+      <small
+        className={pantallaCompleta ? undefined : "k-muted"}
+        role="status"
+        style={
+          pantallaCompleta
+            ? { position: "absolute", left: 12, right: 12, bottom: 60, zIndex: 10, color: "#e8e8f2", fontSize: "0.78rem", textShadow: "0 1px 6px rgba(0,0,0,0.9)" }
+            : undefined
+        }
+      >
         {aviso
           ? aviso
           : completa

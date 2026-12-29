@@ -167,9 +167,14 @@ test("el creador sube la media real y publica con audiencia de círculo", async 
   const file = new File(["imagen"], "historia.jpg", { type: "image/jpeg" });
   fireEvent.change(screen.getByLabelText("Imagen o video de la historia"), { target: { files: [file] } });
 
+  // El creador va en dos pasos: el medio primero y los detalles después.
+  fireEvent.click(screen.getByRole("button", { name: "Siguiente" }));
+
   fireEvent.change(screen.getByLabelText("Texto alternativo", { exact: false }), { target: { value: "Un atardecer" } });
   fireEvent.change(screen.getByLabelText("Texto de la historia", { exact: false }), { target: { value: "Buenas noches" } });
-  fireEvent.change(screen.getByLabelText("Audiencia de la historia"), { target: { value: "circle" } });
+  // La audiencia vive en el icono del planeta, no en un desplegable suelto.
+  fireEvent.click(screen.getByRole("button", { name: "Audiencia: Todo el mundo" }));
+  fireEvent.click(screen.getByRole("button", { name: "Un círculo" }));
   fireEvent.change(await screen.findByLabelText("Círculo de la historia"), { target: { value: "circle-1" } });
 
   fireEvent.click(screen.getByRole("button", { name: "Publicar historia" }));
@@ -195,9 +200,65 @@ test("el creador exige archivo y no publica sin él", async () => {
     </MemoryRouter>
   );
 
-  fireEvent.click(screen.getByRole("button", { name: "Publicar historia" }));
+  // Sin archivo no se puede pasar al segundo paso, y menos publicar.
+  fireEvent.click(screen.getByRole("button", { name: "Siguiente" }));
   expect(await screen.findByText("Elige una imagen o un video para tu historia.")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Publicar historia" })).toBeNull();
   expect(postsService.uploadMedia).not.toHaveBeenCalled();
+});
+
+test("la vista previa de la historia no es el selector de archivos", async () => {
+  const crear = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:historia");
+
+  render(
+    <MemoryRouter>
+      <StoryCreator open onClose={vi.fn()} onCreated={vi.fn()} />
+    </MemoryRouter>
+  );
+
+  const file = new File(["imagen"], "historia.jpg", { type: "image/jpeg" });
+  fireEvent.change(screen.getByLabelText("Imagen o video de la historia"), { target: { files: [file] } });
+
+  // Antes la foto de vista previa *era* el `<label>` del input: tocarla volvía
+  // a abrir la galería y no se podía mirar. Ahora el cambio de archivo va aparte.
+  const vista = await screen.findByAltText("Vista previa de la historia");
+  expect(vista.closest("label")).toBeNull();
+  expect(screen.getByText("Cambiar imagen o video")).toBeTruthy();
+  expect(screen.getByLabelText("Zoom de la imagen")).toBeTruthy();
+
+  crear.mockRestore();
+});
+
+test("un sticker se coloca en su franja y viaja con la historia", async () => {
+  storiesService.createStory.mockResolvedValue(story({ mine: true, author: ME }));
+
+  render(
+    <MemoryRouter>
+      <StoryCreator open onClose={vi.fn()} onCreated={vi.fn()} />
+    </MemoryRouter>
+  );
+
+  const file = new File(["imagen"], "historia.jpg", { type: "image/jpeg" });
+  fireEvent.change(screen.getByLabelText("Imagen o video de la historia"), { target: { files: [file] } });
+
+  fireEvent.change(screen.getByLabelText("Texto del sticker"), { target: { value: "noche" } });
+  fireEvent.click(screen.getByRole("button", { name: "Añadir" }));
+
+  // Arrastrar no se puede probar en jsdom, pero las flechas hacen lo mismo y
+  // dicen en qué franja está el sticker.
+  fireEvent.click(screen.getByRole("button", { name: "Subir sticker noche" }));
+  expect(screen.getByText(/· arriba/)).toBeTruthy();
+
+  fireEvent.click(screen.getByRole("button", { name: "Siguiente" }));
+  fireEvent.click(screen.getByRole("button", { name: "Publicar historia" }));
+
+  await waitFor(() =>
+    expect(storiesService.createStory).toHaveBeenCalledWith(
+      expect.objectContaining({
+        stickers: [{ type: "mention", text: "noche", position: "arriba" }]
+      })
+    )
+  );
 });
 
 test("el archivo personal lista activas y expiradas, y elimina con confirmación", async () => {

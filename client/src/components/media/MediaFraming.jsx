@@ -35,7 +35,11 @@ export default function MediaFraming({
   videoRef,
   onVideoMetadata,
   acciones = null,
-  disabled = false
+  disabled = false,
+  // En historias la foto se sirve completa (`object-fit: contain`), así que no
+  // hay «Ver completa / Rellenar» que valga: solo se revisa con zoom y arrastre.
+  mostrarModos = true,
+  aviso = ""
 }) {
   const marcoRef = useRef(null);
   const arrastre = useRef(null);
@@ -172,24 +176,28 @@ export default function MediaFraming({
       </div>
 
       <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-        <button
-          className="k-button k-button-ghost"
-          type="button"
-          onClick={() => emitir({ ...encuadre, modo: MODO_COMPLETA })}
-          aria-pressed={completa}
-          disabled={disabled}
-        >
-          <IconoCromo Icono={Maximize2} size={16} /> Ver completa
-        </button>
-        <button
-          className="k-button k-button-ghost"
-          type="button"
-          onClick={() => emitir({ ...encuadre, modo: MODO_RELLENAR })}
-          aria-pressed={!completa}
-          disabled={disabled}
-        >
-          <IconoCromo Icono={Minimize2} size={16} /> Rellenar
-        </button>
+        {mostrarModos && (
+          <>
+            <button
+              className="k-button k-button-ghost"
+              type="button"
+              onClick={() => emitir({ ...encuadre, modo: MODO_COMPLETA })}
+              aria-pressed={completa}
+              disabled={disabled}
+            >
+              <IconoCromo Icono={Maximize2} size={16} /> Ver completa
+            </button>
+            <button
+              className="k-button k-button-ghost"
+              type="button"
+              onClick={() => emitir({ ...encuadre, modo: MODO_RELLENAR })}
+              aria-pressed={!completa}
+              disabled={disabled}
+            >
+              <IconoCromo Icono={Minimize2} size={16} /> Rellenar
+            </button>
+          </>
+        )}
         <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: "0.85rem", color: "var(--k-muted)" }}>
           Zoom
           <input
@@ -216,7 +224,9 @@ export default function MediaFraming({
       </div>
 
       <small className="k-muted" role="status">
-        {completa
+        {aviso
+          ? aviso
+          : completa
           ? "Se ve la imagen completa: no se recorta nada al publicar."
           : recortando
             ? "Estás recortando: arrastra para elegir qué parte queda en el encuadre."

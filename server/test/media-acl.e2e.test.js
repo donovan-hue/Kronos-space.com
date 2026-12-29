@@ -349,7 +349,9 @@ mongoTest("MEDIA-10 el ownership se conserva en GridFS (metadata.ownerId del que
   const file = await gridFile(url);
   assert.ok(file, "existe copia GridFS");
   assert.strictEqual(String(file.metadata.ownerId), String(a.id));
-  assert.strictEqual(file.contentType, "image/png");
+  // El driver 7 ya no escribe `contentType` arriba: el tipo vive en `metadata`
+  // y es de ahí de donde lo lee quien sirve el archivo.
+  assert.strictEqual(file.metadata.contentType, "image/png");
 });
 
 mongoTest("MEDIA-11 fallback durable: si el disco pierde el archivo, GridFS lo sirve al propietario", async () => {

@@ -835,7 +835,9 @@ router.post("/:postId/save", auth, requireUser, async (req, res) => {
           }
         }
       ],
-      { new: true }
+      // Mongoose 9 prohíbe las actualizaciones por pipeline salvo que se pidan
+      // explícitamente: sin esto, guardar una publicación devolvía 500.
+      { new: true, updatePipeline: true }
     )
       .select("_id savedBy")
       .lean();
@@ -2000,7 +2002,9 @@ router.post("/:postId/like", auth, requireUser, async (req, res) => {
           }
         }
       ],
-      { new: true }
+      // Igual que al guardar: Mongoose 9 exige `updatePipeline` para los
+      // pipelines, y sin él el «me gusta» devolvía 500 y no avisaba a nadie.
+      { new: true, updatePipeline: true }
     )
       .select("_id likes author reactions")
       .lean();

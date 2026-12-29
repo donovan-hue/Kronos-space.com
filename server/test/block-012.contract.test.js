@@ -17,7 +17,9 @@ test("012: el modelo de colecciones conserva propiedad, límites y unicidad por 
   assert.equal(namePath.options.maxlength, 80);
   assert.equal(descriptionPath.options.maxlength, 300);
   assert.equal(postsPath.instance, "Array");
-  assert.equal(postsPath.caster.instance, "ObjectId");
+  // Mongoose 9 renombró el tipo interno del array: `caster` → `embeddedSchemaType`.
+  const postsCaster = postsPath.caster || postsPath.embeddedSchemaType;
+  assert.equal(postsCaster.instance, "ObjectId");
   assert.ok(SavedCollection.schema.indexes().some(([fields, options]) => fields.owner === 1 && fields.name === 1 && options.unique));
 });
 

@@ -10,6 +10,8 @@ import { mediaUrl } from "../../services/mediaUrl";
 import ImageEditor from "../../components/media/ImageEditor";
 import { formatearTiempo } from "../../lib/mediaStudio";
 import MediaStudio from "../../components/media/MediaStudio";
+import MediaFraming from "../../components/media/MediaFraming";
+import { ENCUADRE_INICIAL, MODO_COMPLETA } from "../../lib/encuadre";
 
 /**
  * Composer de publicaciones.
@@ -98,6 +100,10 @@ export default function CreatePost({ onCreated, compact = false, embedded = fals
   const [mediaType, setMediaType] = useState("");
   const [carouselItems, setCarouselItems] = useState([]);
   const [alt, setAlt] = useState("");
+  // Encuadre del medio: "completa" (se ve todo) o "rellenar" (recorta), con
+  // arrastre y zoom. El enfoque resultante viaja como media.focalPoint.
+  const [encuadre, setEncuadre] = useState(ENCUADRE_INICIAL);
+  const [focalPoint, setFocalPoint] = useState(null);
   const [videoPoster, setVideoPoster] = useState("");
   const [videoSize, setVideoSize] = useState(null); // dimensiones reales del video (para el feed vertical)
   const [videoTrim, setVideoTrim] = useState({ start: 0, end: 0, muted: false });
@@ -169,6 +175,8 @@ export default function CreatePost({ onCreated, compact = false, embedded = fals
     setMediaType("");
     setCarouselItems([]);
     setAlt("");
+    setEncuadre(ENCUADRE_INICIAL);
+    setFocalPoint(null);
     setVideoPoster("");
     setVideoSize(null);
     setVideoLinea(null);
@@ -558,9 +566,9 @@ export default function CreatePost({ onCreated, compact = false, embedded = fals
           payload.media = mediaItems[0];
         } else if (file) {
           const media = await uploadMedia(file);
-          payload.media = { url: media.url, type: media.type, mimeType: media.mimeType, size: media.size, alt, posterUrl: media.type === "video" ? videoPoster : "", ...(media.type === "video" && videoSize ? { width: videoSize.width, height: videoSize.height } : {}) };
+          payload.media = { url: media.url, type: media.type, mimeType: media.mimeType, size: media.size, alt, ...(focalPoint ? { focalPoint } : {}), posterUrl: media.type === "video" ? videoPoster : "", ...(media.type === "video" && videoSize ? { width: videoSize.width, height: videoSize.height } : {}) };
         } else if (preview && isUploadedUrl(preview)) {
-          payload.media = { url: preview, type: mediaType === "video" ? "video" : "image", alt, posterUrl: mediaType === "video" ? videoPoster : "", ...(mediaType === "video" && videoSize ? { width: videoSize.width, height: videoSize.height } : {}) };
+          payload.media = { url: preview, type: mediaType === "video" ? "video" : "image", alt, ...(focalPoint ? { focalPoint } : {}), posterUrl: mediaType === "video" ? videoPoster : "", ...(mediaType === "video" && videoSize ? { width: videoSize.width, height: videoSize.height } : {}) };
         }
       } finally {
         setUploading(false);
@@ -667,6 +675,7 @@ export default function CreatePost({ onCreated, compact = false, embedded = fals
           const uploaded = await uploadMedia(file);
           media = {
             ...uploaded,
+            ...(focalPoint ? { focalPoint } : {}),
             posterUrl: uploaded.type === "video" ? videoPoster : "",
             ...(uploaded.type === "video" ? {
               width: videoSize?.width || 0,
@@ -690,6 +699,7 @@ export default function CreatePost({ onCreated, compact = false, embedded = fals
             url: preview,
             type: mediaType === "video" ? "video" : "image",
             alt,
+            ...(focalPoint ? { focalPoint } : {}),
             posterUrl: mediaType === "video" ? videoPoster : "",
             ...(mediaType === "video" ? {
               width: videoSize?.width || 0,
@@ -782,6 +792,13 @@ export default function CreatePost({ onCreated, compact = false, embedded = fals
   const canSubmit = Boolean(content.trim() || preview || carouselItems.length || poll?.question?.trim() || event?.title?.trim());
   const isVideoPreview = mediaType === "video" || Boolean(file?.type?.startsWith("video/"));
   const previewLabel = isVideoPreview ? "Descripción del video (opcional, máx 500)" : "Texto alternativo (opcional, máx 500)";
+  // El video nunca se recorta por defecto: el encuadre arranca en
+  // "completa" y solo se recorta si el usuario lo pide.
+  useEffect(() => {
+    if (!isVideoPreview) return;
+    setEncuadre((actual) => ({ ...actual, modo: MODO_COMPLETA }));
+  }, [isVideoPreview]);
+
 
   // Modo compacto plegado (feed): una sola fila, sin cuadro gigante.
   if (compact && !expanded) {
@@ -998,16 +1015,23 @@ export default function CreatePost({ onCreated, compact = false, embedded = fals
         {/* media preview */}
         {preview && (
           <div className="k-composer-media">
-            <div style={{ position: "relative", overflow: "hidden", borderRadius: 12, border: "1px solid var(--k-border)", background: "var(--k-surface-2)" }}>
-              {isVideoPreview ? (
-                <video ref={videoRef} controls preload="metadata" crossOrigin="anonymous" onLoadedMetadata={handleVideoMetadata} poster={videoPoster ? mediaSource(videoPoster) : undefined} src={mediaSource(preview)} aria-label={alt || "Vista previa de video"} style={{ width: "100%", maxHeight: 380, objectFit: "contain", display: "block", background: "#000" }} />
-              ) : (
-                <img src={mediaSource(preview)} alt={alt || "Vista previa"} style={{ width: "100%", maxHeight: 380, objectFit: "cover", display: "block" }} />
+            <MediaFraming
+              src={mediaSource(preview)}
+              tipo={isVideoPreview ? "video" : "image"}
+              alt={alt}
+              encuadre={encuadre}
+              onCambio={(siguiente, enfoque) => { setEncuadre(siguiente); setFocalPoint(enfoque); }}
+              alto={380}
+              poster={videoPoster ? mediaSource(videoPoster) : undefined}
+              videoRef={videoRef}
+              onVideoMetadata={handleVideoMetadata}
+              disabled={isBusy}
+              acciones={(
+                <button type="button" onClick={clearMedia} disabled={isBusy} aria-label="Quitar archivo" style={{ width: 32, height: 32, borderRadius: "50%", border: "1px solid var(--k-border)", background: "rgba(0,0,0,0.6)", color: "#fff" }}>
+                  ×
+                </button>
               )}
-              <button type="button" onClick={clearMedia} disabled={isBusy} aria-label="Quitar archivo" style={{ position: "absolute", top: 8, right: 8, width: 32, height: 32, borderRadius: "50%", border: "1px solid var(--k-border)", background: "rgba(0,0,0,0.6)", color: "#fff" }}>
-                ×
-              </button>
-            </div>
+            />
             {isVideoPreview && (
                 <section className="k-video-editor" aria-label="Edición del video">
                   <div className="k-video-editor-cabeza">

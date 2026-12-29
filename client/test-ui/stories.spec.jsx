@@ -9,6 +9,9 @@ import * as storiesService from "../src/services/storiesService";
 import * as postsService from "../src/services/postsService";
 import * as circlesService from "../src/services/circlesService";
 import * as authStorage from "../src/services/authStorage";
+import * as usersService from "../src/services/usersService";
+import * as discoveryService from "../src/services/discoveryService";
+import * as placesService from "../src/services/placesService";
 
 vi.mock("../src/services/storiesService", () => ({
   createStory: vi.fn(),
@@ -37,6 +40,19 @@ vi.mock("../src/services/circlesService", () => ({
 
 vi.mock("../src/services/authStorage", () => ({
   getUser: vi.fn()
+}));
+
+vi.mock("../src/services/usersService", () => ({
+  searchUsers: vi.fn()
+}));
+
+vi.mock("../src/services/discoveryService", () => ({
+  getTendencias: vi.fn()
+}));
+
+vi.mock("../src/services/placesService", () => ({
+  buscarLugares: vi.fn(),
+  lugarAqui: vi.fn()
 }));
 
 const ME = { _id: "user-me", username: "donovan", displayName: "Donovan", avatar: "" };
@@ -73,6 +89,10 @@ beforeEach(() => {
   storiesService.deleteStory.mockResolvedValue({ deleted: true });
   postsService.uploadMedia.mockResolvedValue({ url: "/uploads/media/subida.jpg", type: "image", mimeType: "image/jpeg", size: 900 });
   circlesService.getCircles.mockResolvedValue([{ _id: "circle-1", name: "Equipo" }]);
+  usersService.searchUsers.mockResolvedValue({ users: [] });
+  discoveryService.getTendencias.mockResolvedValue({ tendencias: [], motivo: "" });
+  placesService.buscarLugares.mockResolvedValue({ lugares: [], motivo: "" });
+  placesService.lugarAqui.mockResolvedValue({ lugar: null, motivo: "" });
 });
 
 afterEach(() => cleanup());
@@ -125,6 +145,33 @@ test("el visor marca la historia como vista, navega y responde en privado", asyn
   expect(await screen.findByText("Respuesta enviada.")).toBeTruthy();
 });
 
+test("la historia ocupa la pantalla y respeta el encuadre guardado", async () => {
+  storiesService.getStoryTray.mockResolvedValue([
+    {
+      author: ANA,
+      stories: [story({ _id: "ana-encuadre", media: { url: "/uploads/media/ana.jpg", type: "image", mimeType: "image/jpeg", alt: "Playa", focalPoint: { x: 0.25, y: 0.8 } } })],
+      hasUnseen: true,
+      latestAt: new Date().toISOString()
+    }
+  ]);
+
+  render(
+    <MemoryRouter>
+      <StoriesBar />
+    </MemoryRouter>
+  );
+
+  fireEvent.click(await screen.findByRole("button", { name: "Historias de Ana" }));
+
+  const foto = await screen.findByAltText("Playa");
+  // Pantalla completa: cubre el marco, no la cajita con bandas negras.
+  expect(foto.style.objectFit).toBe("cover");
+  expect(foto.style.width).toBe("100%");
+  expect(foto.style.height).toBe("100%");
+  // Y el punto elegido al crearla es el que queda centrado.
+  expect(foto.style.objectPosition).toBe("25% 80%");
+});
+
 test("el visor del autor muestra actividad, carga respuestas y elimina con confirmación", async () => {
   const own = story({ _id: "own-1", mine: true, author: ME, viewed: true, viewsCount: 3, repliesCount: 1 });
   storiesService.getStoryTray.mockResolvedValue([
@@ -167,10 +214,20 @@ test("el creador sube la media real y publica con audiencia de círculo", async 
   const file = new File(["imagen"], "historia.jpg", { type: "image/jpeg" });
   fireEvent.change(screen.getByLabelText("Imagen o video de la historia"), { target: { files: [file] } });
 
+  // El creador va en dos pasos: el medio primero y los detalles después.
+  fireEvent.click(screen.getByRole("button", { name: "Siguiente" }));
+
   fireEvent.change(screen.getByLabelText("Texto alternativo", { exact: false }), { target: { value: "Un atardecer" } });
   fireEvent.change(screen.getByLabelText("Texto de la historia", { exact: false }), { target: { value: "Buenas noches" } });
-  fireEvent.change(screen.getByLabelText("Audiencia de la historia"), { target: { value: "circle" } });
-  fireEvent.change(await screen.findByLabelText("Círculo de la historia"), { target: { value: "circle-1" } });
+  // La audiencia vive en el icono del planeta, no en un desplegable suelto.
+  fireEvent.click(screen.getByRole("button", { name: "Audiencia: Todo el mundo" }));
+  fireEvent.click(screen.getByRole("button", { name: "Un círculo" }));
+  // Esperar a que la lista de círculos esté cargada: si se cambia el valor
+  // antes de que exista la opción, el <select> se queda vacío y la publicación
+  // se detiene sin subir nada (era el fallo intermitente en un CI cargado).
+  const selectorCirculo = await screen.findByLabelText("Círculo de la historia");
+  await screen.findByRole("option", { name: "Equipo" });
+  fireEvent.change(selectorCirculo, { target: { value: "circle-1" } });
 
   fireEvent.click(screen.getByRole("button", { name: "Publicar historia" }));
 
@@ -195,9 +252,386 @@ test("el creador exige archivo y no publica sin él", async () => {
     </MemoryRouter>
   );
 
-  fireEvent.click(screen.getByRole("button", { name: "Publicar historia" }));
+  // Sin archivo no se puede pasar al segundo paso, y menos publicar.
+  fireEvent.click(screen.getByRole("button", { name: "Siguiente" }));
   expect(await screen.findByText("Elige una imagen o un video para tu historia.")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Publicar historia" })).toBeNull();
   expect(postsService.uploadMedia).not.toHaveBeenCalled();
+});
+
+test("la vista previa de la historia no es el selector de archivos", async () => {
+  const crear = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:historia");
+
+  render(
+    <MemoryRouter>
+      <StoryCreator open onClose={vi.fn()} onCreated={vi.fn()} />
+    </MemoryRouter>
+  );
+
+  const file = new File(["imagen"], "historia.jpg", { type: "image/jpeg" });
+  fireEvent.change(screen.getByLabelText("Imagen o video de la historia"), { target: { files: [file] } });
+
+  // Antes la foto de vista previa *era* el `<label>` del input: tocarla volvía
+  // a abrir la galería y no se podía mirar. Ahora el cambio de archivo va aparte.
+  const vista = await screen.findByAltText("Vista previa de la historia");
+  expect(vista.closest("label")).toBeNull();
+  expect(screen.getByText("Cambiar imagen o video")).toBeTruthy();
+  expect(screen.getByLabelText("Zoom de la imagen")).toBeTruthy();
+  // Pantalla completa: la foto llena la pantalla en vez de un cuadrito.
+  expect(vista.style.objectFit).toBe("cover");
+
+  crear.mockRestore();
+});
+
+test("un sticker se coloca en su franja y viaja con la historia", async () => {
+  storiesService.createStory.mockResolvedValue(story({ mine: true, author: ME }));
+
+  render(
+    <MemoryRouter>
+      <StoryCreator open onClose={vi.fn()} onCreated={vi.fn()} />
+    </MemoryRouter>
+  );
+
+  const file = new File(["imagen"], "historia.jpg", { type: "image/jpeg" });
+  fireEvent.change(screen.getByLabelText("Imagen o video de la historia"), { target: { files: [file] } });
+
+  // Cada icono del raíl abre lo suyo: «Etiqueta» trae su barra.
+  fireEvent.click(screen.getByRole("button", { name: "Etiqueta" }));
+  const barraEtiqueta = screen.getByLabelText("Escribir etiqueta");
+  fireEvent.change(barraEtiqueta, { target: { value: "noche" } });
+  fireEvent.keyDown(barraEtiqueta, { key: "Enter" });
+
+  // Arrastrar no se puede probar en jsdom, pero las flechas hacen lo mismo y
+  // dicen en qué franja está el sticker.
+  fireEvent.click(screen.getByRole("button", { name: "Subir sticker noche" }));
+  expect(screen.getByText(/· arriba/)).toBeTruthy();
+
+  fireEvent.click(screen.getByRole("button", { name: "Siguiente" }));
+  fireEvent.click(screen.getByRole("button", { name: "Publicar historia" }));
+
+  await waitFor(() =>
+    expect(storiesService.createStory).toHaveBeenCalledWith(
+      expect.objectContaining({
+        stickers: [{ type: "hashtag", text: "noche", position: "arriba" }]
+      })
+    )
+  );
+});
+
+test("cada icono abre su panel y solo eso: sin textos ni botones de otras secciones", async () => {
+  render(
+    <MemoryRouter>
+      <StoryCreator open onClose={vi.fn()} onCreated={vi.fn()} />
+    </MemoryRouter>
+  );
+
+  const file = new File(["imagen"], "historia.jpg", { type: "image/jpeg" });
+  fireEvent.change(screen.getByLabelText("Imagen o video de la historia"), { target: { files: [file] } });
+
+  fireEvent.click(screen.getByRole("button", { name: "Emojis" }));
+
+  // Solo el banco de emojis: ni la explicación de franjas, ni el buscador de
+  // menciones, ni el campo de etiqueta, ni el botón «Añadir» de otra sección.
+  expect(screen.getByRole("group", { name: "Banco de emojis" })).toBeTruthy();
+  expect(screen.queryByText(/Tres franjas/)).toBeNull();
+  expect(screen.queryByLabelText("Buscar amigo para mencionar")).toBeNull();
+  expect(screen.queryByLabelText("Escribir etiqueta")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Añadir" })).toBeNull();
+  // El icono de la encuesta ya no está.
+  expect(screen.queryByRole("button", { name: "Encuesta" })).toBeNull();
+  // Y los emojis salen en cuadrícula, no uno debajo de otro.
+  expect(screen.getAllByRole("button", { name: /Añadir emoji/ }).length).toBeGreaterThan(20);
+
+  fireEvent.click(screen.getByRole("button", { name: "Mención" }));
+  expect(screen.getByLabelText("Buscar amigo para mencionar")).toBeTruthy();
+  expect(screen.queryByRole("group", { name: "Banco de emojis" })).toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: "Etiqueta" }));
+  // El icono # trae barra para escribir la etiqueta propia…
+  expect(screen.getByLabelText("Escribir etiqueta")).toBeTruthy();
+  expect(screen.queryByLabelText("Buscar amigo para mencionar")).toBeNull();
+  // …y recomendaciones para tocar debajo (sin datos aún, sugerencias).
+  expect(await screen.findByRole("group", { name: "Etiquetas sugeridas" })).toBeTruthy();
+});
+
+test("el icono de ubicación busca el lugar en el mapa y lo pone en la historia", async () => {
+  placesService.buscarLugares.mockResolvedValue({
+    lugares: [
+      {
+        id: "n123",
+        nombre: "Playa Las Glorias",
+        direccion: "Playa Las Glorias, Puerto Vallarta, Jalisco, México",
+        cadena: ["Las Glorias", "Puerto Vallarta", "Jalisco", "México"],
+        lat: 20.6534,
+        lon: -105.2253,
+        googleUrl: "https://www.google.com/maps/search/?api=1&query=20.6534%2C-105.2253"
+      }
+    ],
+    motivo: ""
+  });
+
+  render(
+    <MemoryRouter>
+      <StoryCreator open onClose={vi.fn()} onCreated={vi.fn()} />
+    </MemoryRouter>
+  );
+
+  const file = new File(["imagen"], "historia.jpg", { type: "image/jpeg" });
+  fireEvent.change(screen.getByLabelText("Imagen o video de la historia"), { target: { files: [file] } });
+
+  fireEvent.click(screen.getByRole("button", { name: "Ubicación" }));
+  const barra = screen.getByLabelText("Buscar lugar o dirección");
+  fireEvent.change(barra, { target: { value: "playa" } });
+
+  await waitFor(() => expect(placesService.buscarLugares).toHaveBeenCalledWith("playa", {}), { timeout: 3000 });
+
+  // El resultado trae el pueblo y la cadena del sitio, como en el mapa.
+  const opcion = await screen.findByRole("button", { name: "Elegir lugar Playa Las Glorias" });
+  expect(screen.getByText("Las Glorias · Puerto Vallarta · Jalisco · México")).toBeTruthy();
+  fireEvent.click(opcion);
+
+  expect(screen.getByRole("button", { name: "Mover sticker Playa Las Glorias, Puerto Vallarta" })).toBeTruthy();
+
+  fireEvent.click(screen.getByRole("button", { name: "Siguiente" }));
+  fireEvent.click(screen.getByRole("button", { name: "Publicar historia" }));
+
+  await waitFor(() =>
+    expect(storiesService.createStory).toHaveBeenCalledWith(
+      expect.objectContaining({
+        stickers: [
+          { type: "location", text: "Playa Las Glorias, Puerto Vallarta", position: "centro", lat: 20.6534, lon: -105.2253 }
+        ]
+      })
+    )
+  );
+});
+
+test("se elige un resultado a mano y se ve en la historia aunque no haya foto", async () => {
+  placesService.buscarLugares.mockResolvedValue({
+    lugares: [{ id: "n7", nombre: "Tlaquepaque", cadena: ["Tlaquepaque", "Jalisco", "México"], lat: 20.64, lon: -103.31 }],
+    motivo: ""
+  });
+
+  // Sin subir archivo: el lugar tiene que verse igual.
+  render(
+    <MemoryRouter>
+      <StoryCreator open onClose={vi.fn()} onCreated={vi.fn()} />
+    </MemoryRouter>
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Ubicación" }));
+  fireEvent.change(screen.getByLabelText("Buscar lugar o dirección"), { target: { value: "tlaquepaque" } });
+
+  // El botón de la barra busca; el GPS vive aparte.
+  fireEvent.click(screen.getByRole("button", { name: "Buscar el lugar escrito" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Elegir lugar Tlaquepaque" }));
+
+  // Se ve en la imagen y se confirma en el panel.
+  expect(screen.getByRole("button", { name: "Mover sticker Tlaquepaque, Jalisco" })).toBeTruthy();
+  expect(screen.getByText(/Añadido: 📍 Tlaquepaque, Jalisco/)).toBeTruthy();
+});
+
+test("la ubicación del celular sale sola al abrir Ubicación, sin botón", async () => {
+  placesService.lugarAqui.mockResolvedValue({
+    lugar: { id: "n1", nombre: "Tlaquepaque", cadena: ["Tlaquepaque", "Jalisco", "México"], lat: 20.64, lon: -103.31 },
+    motivo: ""
+  });
+
+  const original = navigator.geolocation;
+  Object.defineProperty(navigator, "geolocation", {
+    configurable: true,
+    value: {
+      getCurrentPosition: (exito) => exito({ coords: { latitude: 20.64, longitude: -103.31 } })
+    }
+  });
+
+  render(
+    <MemoryRouter>
+      <StoryCreator open onClose={vi.fn()} onCreated={vi.fn()} />
+    </MemoryRouter>
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Ubicación" }));
+
+  // No hay botón de «activar»: el lugar aparece solo en la lista.
+  expect(screen.queryByRole("button", { name: /ubicación de mi celular/i })).toBeNull();
+  const opcion = await screen.findByRole("button", { name: "Elegir lugar Tlaquepaque" });
+  expect(placesService.lugarAqui).toHaveBeenCalledWith(20.64, -103.31);
+
+  fireEvent.click(opcion);
+  expect(screen.getByRole("button", { name: "Mover sticker Tlaquepaque, Jalisco" })).toBeTruthy();
+
+  Object.defineProperty(navigator, "geolocation", { configurable: true, value: original });
+});
+
+test("si el celular no da la ubicación, queda el buscador", async () => {
+  const original = navigator.geolocation;
+  Object.defineProperty(navigator, "geolocation", {
+    configurable: true,
+    value: { getCurrentPosition: (_exito, fallo) => fallo(new Error("sin permiso")) }
+  });
+
+  render(
+    <MemoryRouter>
+      <StoryCreator open onClose={vi.fn()} onCreated={vi.fn()} />
+    </MemoryRouter>
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Ubicación" }));
+
+  // Sin permiso no se regaña: la barra sigue ahí para escribir el lugar.
+  expect(screen.getByLabelText("Buscar lugar o dirección")).toBeTruthy();
+  expect(screen.queryByText(/sin permiso/i)).toBeNull();
+
+  Object.defineProperty(navigator, "geolocation", { configurable: true, value: original });
+});
+
+test("el icono # abre la barra para escribir la etiqueta y la añade al pulsar Añadir", async () => {
+  render(
+    <MemoryRouter>
+      <StoryCreator open onClose={vi.fn()} onCreated={vi.fn()} />
+    </MemoryRouter>
+  );
+
+  const file = new File(["imagen"], "historia.jpg", { type: "image/jpeg" });
+  fireEvent.change(screen.getByLabelText("Imagen o video de la historia"), { target: { files: [file] } });
+
+  fireEvent.click(screen.getByRole("button", { name: "Etiqueta" }));
+  const barra = screen.getByLabelText("Escribir etiqueta");
+  // La barra nace vacía y sin texto de relleno.
+  expect(barra.value).toBe("");
+  expect(barra.getAttribute("placeholder")).toBeNull();
+
+  fireEvent.change(barra, { target: { value: "playa" } });
+  fireEvent.click(screen.getByRole("button", { name: "Añadir la etiqueta escrita" }));
+
+  expect(screen.getByRole("button", { name: "Mover sticker playa" })).toBeTruthy();
+
+  fireEvent.click(screen.getByRole("button", { name: "Siguiente" }));
+  fireEvent.click(screen.getByRole("button", { name: "Publicar historia" }));
+
+  await waitFor(() =>
+    expect(storiesService.createStory).toHaveBeenCalledWith(
+      expect.objectContaining({ stickers: [{ type: "hashtag", text: "playa", position: "centro" }] })
+    )
+  );
+});
+
+test("el texto se escribe sobre la imagen con el tipo de letra elegido", async () => {
+  render(
+    <MemoryRouter>
+      <StoryCreator open onClose={vi.fn()} onCreated={vi.fn()} />
+    </MemoryRouter>
+  );
+
+  const file = new File(["imagen"], "historia.jpg", { type: "image/jpeg" });
+  fireEvent.change(screen.getByLabelText("Imagen o video de la historia"), { target: { files: [file] } });
+
+  fireEvent.click(screen.getByRole("button", { name: "Texto" }));
+  const editor = screen.getByLabelText("Texto sobre la imagen");
+  expect(editor.getAttribute("placeholder")).toBeNull();
+  expect(editor.style.background).toBe("transparent");
+
+  fireEvent.click(screen.getByRole("button", { name: "Letra Manuscrita" }));
+  expect(screen.getByRole("button", { name: "Letra Manuscrita" }).getAttribute("aria-pressed")).toBe("true");
+
+  fireEvent.change(editor, { target: { value: "buenas noches" } });
+  fireEvent.keyDown(editor, { key: "Enter" });
+
+  fireEvent.click(screen.getByRole("button", { name: "Siguiente" }));
+  fireEvent.click(screen.getByRole("button", { name: "Publicar historia" }));
+
+  await waitFor(() =>
+    expect(storiesService.createStory).toHaveBeenCalledWith(
+      expect.objectContaining({ stickers: [{ type: "texto", text: "buenas noches", position: "centro", fuente: "manuscrita" }] })
+    )
+  );
+});
+
+test("las etiquetas recomendadas se ordenan por alcance y se añaden con un toque", async () => {
+  discoveryService.getTendencias.mockResolvedValue({
+    tendencias: [
+      { tag: "musica", label: "#musica", autores: 12, publicaciones: 30, ruta: "/hashtag/musica" },
+      { tag: "noche", label: "#noche", autores: 4, publicaciones: 7, ruta: "/hashtag/noche" }
+    ],
+    motivo: ""
+  });
+
+  render(
+    <MemoryRouter>
+      <StoryCreator open onClose={vi.fn()} onCreated={vi.fn()} />
+    </MemoryRouter>
+  );
+
+  const file = new File(["imagen"], "historia.jpg", { type: "image/jpeg" });
+  fireEvent.change(screen.getByLabelText("Imagen o video de la historia"), { target: { files: [file] } });
+
+  fireEvent.click(screen.getByRole("button", { name: "Etiqueta" }));
+  // El alcance sale del servidor: personas y publicaciones, sin inventarlo.
+  await waitFor(() => expect(discoveryService.getTendencias).toHaveBeenCalled());
+  expect(screen.getByRole("group", { name: "Etiquetas recomendadas por alcance" })).toBeTruthy();
+  expect(screen.getByText(/12 personas · 30 publicaciones/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Añadir etiqueta musica" }));
+
+  expect(screen.getByRole("button", { name: "Mover sticker musica" })).toBeTruthy();
+});
+
+test("el banco de emojis añade un sticker que viaja con la historia", async () => {
+  render(
+    <MemoryRouter>
+      <StoryCreator open onClose={vi.fn()} onCreated={vi.fn()} />
+    </MemoryRouter>
+  );
+
+  const file = new File(["imagen"], "historia.jpg", { type: "image/jpeg" });
+  fireEvent.change(screen.getByLabelText("Imagen o video de la historia"), { target: { files: [file] } });
+
+  fireEvent.click(screen.getByRole("button", { name: "Emojis" }));
+  fireEvent.click(screen.getByRole("button", { name: "Añadir emoji 🔥" }));
+
+  expect(screen.getByRole("button", { name: "Mover sticker 🔥" })).toBeTruthy();
+
+  fireEvent.click(screen.getByRole("button", { name: "Siguiente" }));
+  fireEvent.click(screen.getByRole("button", { name: "Publicar historia" }));
+
+  await waitFor(() =>
+    expect(storiesService.createStory).toHaveBeenCalledWith(
+      expect.objectContaining({ stickers: [{ type: "emoji", text: "🔥", position: "centro" }] })
+    )
+  );
+});
+
+test("mencionar es buscar al amigo y elegirlo, no escribirse el usuario", async () => {
+  usersService.searchUsers.mockResolvedValue({
+    users: [{ _id: "user-ana", username: "ana", displayName: "Ana" }]
+  });
+
+  render(
+    <MemoryRouter>
+      <StoryCreator open onClose={vi.fn()} onCreated={vi.fn()} />
+    </MemoryRouter>
+  );
+
+  const file = new File(["imagen"], "historia.jpg", { type: "image/jpeg" });
+  fireEvent.change(screen.getByLabelText("Imagen o video de la historia"), { target: { files: [file] } });
+
+  fireEvent.click(screen.getByRole("button", { name: "Mención" }));
+  fireEvent.change(screen.getByLabelText("Buscar amigo para mencionar"), { target: { value: "an" } });
+
+  // La lista sale del buscador de usuarios, no de la memoria de quien publica.
+  fireEvent.click(await screen.findByRole("button", { name: "Mencionar a ana" }));
+
+  expect(usersService.searchUsers).toHaveBeenCalledWith("an");
+  expect(screen.getByRole("button", { name: "Mover sticker ana" })).toBeTruthy();
+
+  fireEvent.click(screen.getByRole("button", { name: "Siguiente" }));
+  fireEvent.click(screen.getByRole("button", { name: "Publicar historia" }));
+
+  await waitFor(() =>
+    expect(storiesService.createStory).toHaveBeenCalledWith(
+      expect.objectContaining({ stickers: [{ type: "mention", text: "ana", position: "centro" }] })
+    )
+  );
 });
 
 test("el archivo personal lista activas y expiradas, y elimina con confirmación", async () => {

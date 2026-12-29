@@ -29,6 +29,27 @@ test("historias persisten media propia, audiencia acotada y expiración obligato
   assert.equal(Story.schema.path("replies.text").options.maxlength, 1000);
 });
 
+test("la historia guarda el encuadre con el que se verá a pantalla completa", () => {
+  // A pantalla completa la media se recorta: sin este punto, la vista previa
+  // del creador mentía.
+  assert.equal(Story.schema.path("media.focalPoint.x").options.default, 0.5);
+  assert.equal(Story.schema.path("media.focalPoint.y").options.max, 1);
+
+  const parsed = parseStoryPayload({
+    media: { url: "/uploads/media/a.jpg", mimeType: "image/jpeg", focalPoint: { x: 0.25, y: 0.75 } }
+  });
+  assert.deepEqual(parsed.media.focalPoint, { x: 0.25, y: 0.75 });
+
+  // Basura o fuera de rango: al centro, sin rechazar la historia.
+  const raro = parseStoryPayload({
+    media: { url: "/uploads/media/a.jpg", mimeType: "image/jpeg", focalPoint: { x: 9, y: "no" } }
+  });
+  assert.deepEqual(raro.media.focalPoint, { x: 1, y: 0.5 });
+
+  const sin = parseStoryPayload({ media: { url: "/uploads/media/a.jpg", mimeType: "image/jpeg" } });
+  assert.deepEqual(sin.media.focalPoint, { x: 0.5, y: 0.5 });
+});
+
 test("parser de historias exige media de Kronos, tipo válido y audiencia conocida", () => {
   assert.match(parseStoryPayload({ media: { url: "" } }).error, /imagen o un video/);
   assert.match(parseStoryPayload({ media: { url: "https://cdn.terceros/x.mp4", type: "video" } }).error, /debe estar en Kronos/);
@@ -40,7 +61,7 @@ test("parser de historias exige media de Kronos, tipo válido y audiencia conoci
     audience: { type: "circle", circleId }
   });
   assert.equal(parsed.error, undefined);
-  assert.deepEqual(parsed.media, { url: "/uploads/media/a.webp", type: "image", mimeType: "image/webp", size: 1200, alt: "Un amanecer" });
+  assert.deepEqual(parsed.media, { url: "/uploads/media/a.webp", type: "image", mimeType: "image/webp", size: 1200, alt: "Un amanecer", focalPoint: { x: 0.5, y: 0.5 } });
   assert.equal(parsed.caption, "Buenos días");
   assert.deepEqual(parsed.audience, { type: "circle", circleId });
 
@@ -293,7 +314,8 @@ test("la historia guarda stickers de datos, no imágenes, y tres posiciones", ()
   const Story = require("../src/modules/stories/Story");
 
   assert.strictEqual(Story.MAX_STICKERS, 12);
-  assert.deepStrictEqual(Story.STICKER_TYPES, ["location", "mention", "hashtag", "poll", "question", "music"]);
+  assert.deepStrictEqual(Story.STICKER_TYPES, ["location", "mention", "hashtag", "poll", "question", "music", "emoji", "texto"]);
+  assert.deepStrictEqual(Story.STICKER_FUENTES, ["clasica", "manuscrita", "gruesa", "ancha"]);
   assert.deepStrictEqual(Story.STICKER_POSICIONES, ["abajo", "centro", "arriba"]);
   // Una encuesta vacía no se puede guardar: mínimo dos opciones.
   assert.strictEqual(Story.MAX_STICKER_OPCIONES, 4);
@@ -323,6 +345,39 @@ test("la música se resuelve contra el catálogo, no se acepta del cliente", () 
   assert.match(rutas, /router\.post\("\/:storyId\/stickers\/:index\/vote"/);
   assert.match(rutas, /code: "OWN_POLL"/);
   assert.match(rutas, /\$pull: \{ \[`stickers\.\$\{posicion\}\.votes`\]/);
+});
+
+test("el texto sobre la imagen guarda su tipo de letra, y solo los válidos", () => {
+  const conLetra = parseStoryPayload({
+    media: { url: "/uploads/media/a.jpg", mimeType: "image/jpeg" },
+    stickers: [{ type: "texto", text: "buenas noches", fuente: "manuscrita" }]
+  });
+  assert.deepEqual(conLetra.stickers, [{ type: "texto", text: "buenas noches", position: "centro", fuente: "manuscrita" }]);
+
+  // Una letra inventada no rompe la historia: cae en la clásica.
+  const inventada = parseStoryPayload({
+    media: { url: "/uploads/media/a.jpg", mimeType: "image/jpeg" },
+    stickers: [{ type: "texto", text: "hola", fuente: "comic-sans" }]
+  });
+  assert.equal(inventada.stickers[0].fuente, "clasica");
+
+  // Sin texto no hay sticker.
+  const vacio = parseStoryPayload({
+    media: { url: "/uploads/media/a.jpg", mimeType: "image/jpeg" },
+    stickers: [{ type: "texto", text: "   " }]
+  });
+  assert.match(vacio.error, /necesita un texto/);
+});
+
+test("un emoji es un sticker más: se guarda como dato y se puede mover de franja", () => {
+  const parsed = parseStoryPayload({
+    media: { url: "/uploads/media/a.jpg", mimeType: "image/jpeg" },
+    stickers: [{ type: "emoji", text: "🔥", position: "arriba" }]
+  });
+
+  assert.deepEqual(parsed.stickers, [{ type: "emoji", text: "🔥", position: "arriba" }]);
+  // Sigue sin aceptarse cualquier cosa.
+  assert.match(parseStoryPayload({ media: { url: "/uploads/media/a.jpg", mimeType: "image/jpeg" }, stickers: [{ type: "gif", text: "x" }] }).error, /Tipo de sticker/);
 });
 
 test("las historias se pintan con stickers y la encuesta no se destripa antes de votar", () => {

@@ -48,6 +48,38 @@ resto tiene valor por defecto en el código y se puede dejar vacía.
 | `INSTANCE_ID` | Vacío | Nombre de esta réplica dentro del conjunto de presencia. Si falta se usa `instancia-<pid>` | No |
 | `GOOGLE_CLIENT_ID` | `….apps.googleusercontent.com` | Google Cloud Console > APIs y servicios > Credenciales > ID de cliente de OAuth (Web). Solo el Client ID: no hay Client Secret. Sin ella, el botón de Google queda desactivado | Para entrar con Google |
 
+### Feature flags (`FEATURE_FLAG_*`)
+
+Los flags no son segmentación por usuario: son **liberación**. El default vive
+en el código (`server/src/config/featureFlags.js`, todo encendido) y el entorno
+solo lo apaga. Valores admitidos: `true`/`1` y `false`/`0`; cualquier otra cosa
+deja el default. Un nombre que no esté declarado no existe (el servidor lanza
+`FEATURE_FLAG_UNKNOWN` al montar la guarda, no lo ignora en silencio).
+
+Estos son los seis que hay, qué apaga cada uno y en qué lado se nota. Todos
+tienen guarda en el servidor: apagar uno cierra su API con `404` y
+`code=FEATURE_DISABLED`, no solo esconde el enlace.
+
+| Flag | Variable | Qué apaga en el servidor | Qué apaga en el cliente |
+|---|---|---|---|
+| `capsules` | `FEATURE_FLAG_CAPSULES` | Todo `/api/capsules` | Destino **Cápsulas** del menú y la ruta `/capsules` |
+| `pulse` | `FEATURE_FLAG_PULSE` | Todo `/api/pulse` | Destino **Pulso** del menú y la ruta `/pulse` |
+| `vertical` | `FEATURE_FLAG_VERTICAL` | `GET /api/posts/vertical` | Destino **Vertical** del menú y la ruta `/vertical` |
+| `analytics` | `FEATURE_FLAG_ANALYTICS` | Todo `/api/analytics` | Destino **Analítica** del menú y la ruta `/analytics` |
+| `archive` | `FEATURE_FLAG_ARCHIVE` | `GET /api/stories/me/archive` | La ruta `/stories/archive` (no tiene destino en el menú: se entra desde la bandeja de historias) |
+| `aiComposer` | `FEATURE_FLAG_AI_COMPOSER` | La reescritura del compositor en `POST /api/ai` cuando la petición no trae `conversationId`; el chat con hilo sigue funcionando | **Nada**: es un flag solo de servidor, el cliente no tiene interruptor para él |
+
+- `GET /api/flags` es público y devuelve el mapa vigente: es la forma de
+  comprobar en producción qué está encendido sin mirar el panel.
+- El cliente (`client/src/services/flagsService.js`) pide ese mapa una vez por
+  carga de página y, si el servidor no responde, deja **todo encendido**: un
+  fallo de red nunca esconde funciones.
+- Los dos conjuntos están casados por contrato: los defaults del cliente son un
+  subconjunto de los del servidor, y la única excepción declarada es
+  `aiComposer` (`client/test-ui/flags-contrato.spec.js`). Así nadie busca en la
+  interfaz un interruptor que no existe, ni escribe un flag con un nombre que el
+  servidor desconoce.
+
 ## Cliente (Vercel)
 
 | Variable | Valor en producción | De dónde sale | ¿Obligatoria? |

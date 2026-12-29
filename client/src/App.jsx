@@ -1,5 +1,5 @@
 import { lazy, Suspense } from "react";
-import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import Auth from "./features/auth/Auth";
 import NotFound from "./features/NotFound";
 import RouteFallback from "./components/feedback/RouteFallback";
@@ -35,7 +35,6 @@ const PostDetail = lazy(() => import("./features/social/PostDetail"));
 const SavedPosts = lazy(() => import("./features/social/SavedPosts"));
 const UserSearch = lazy(() => import("./features/users/UserSearch"));
 const Profile = lazy(() => import("./features/users/Profile"));
-const ProfileByUsername = lazy(() => import("./features/users/ProfileByUsername"));
 const Messages = lazy(() => import("./features/messages/Messages"));
 const Conversations = lazy(() => import("./features/messages/Conversations"));
 const Notifications = lazy(() => import("./features/notifications/Notifications"));
@@ -63,6 +62,8 @@ import AppLayout from "./layouts/AppLayout";
 import ProtectedRoute from "./routes/ProtectedRoute";
 import AdminRoute from "./routes/AdminRoute";
 import FeatureRoute from "./routes/FeatureRoute";
+import AliasHeredado from "./routes/AliasHeredado";
+import { RUTAS_HEREDADAS } from "./routes/legacyRoutes";
 import { useNavFlags } from "./navigation/useNavFlags";
 import useAppSession from "./app/useAppSession";
 import { ToastProvider } from "./components/feedback/ToastProvider";
@@ -70,21 +71,6 @@ import { ConfirmProvider } from "./components/feedback/ConfirmProvider";
 import QueryProvider from "./app/QueryProvider";
 import MotionProvider from "./app/MotionProvider";
 const WordmarkPreview = lazy(() => import("./design-preview/wordmark/WordmarkPreview"));
-
-/**
- * Alias heredado /u/:username -> /profile/:username.
- * Conserva el enlace guardado sin duplicar la pantalla del perfil.
- */
-function UsernameAlias() {
-  const { username } = useParams();
-  return <Navigate replace to={`/profile/${username || ""}`} />;
-}
-
-/** Alias heredado /users/:id -> /profile/:id (el perfil resuelve ambos). */
-function ProfileIdAlias() {
-  const { id } = useParams();
-  return <Navigate replace to={`/profile/${id || ""}`} />;
-}
 
 function AppContent() {
   const { user, setUser, logout } = useAppSession();
@@ -145,13 +131,18 @@ function AppContent() {
         <Route path="/onboarding" element={<Onboarding />} />
         <Route element={<AppLayout user={user} />}>
           <Route path="/home" element={<SocialPage />} />
-          <Route path="/feed" element={<Navigate replace to="/home" />} />
-          <Route path="/social" element={<Navigate replace to="/home" />} />
+          {/* Alias heredados: se declaran TODOS aquí, desde la tabla de
+              `routes/legacyRoutes.js`. Catorce `<Navigate>` repartidos por este
+              archivo y una lista a mano en `navigation/model.jsx` se
+              contradecían; ahora el router y la sección activa leen la misma
+              tabla. Un alias no es un destino: no entra en `NAV_GROUPS`. */}
+          {RUTAS_HEREDADAS.map(({ desde, hacia }) => (
+            <Route key={desde} path={desde} element={<AliasHeredado hacia={hacia} />} />
+          ))}
           <Route path="/explore" element={<UserSearch />} />
           {/* Listado de un tema: consume GET /posts/topic/:tag, que existía sin
               pantalla. `:tag` nunca viene vacío porque el patrón exige algo. */}
           <Route path="/hashtag/:tag" element={<HashtagFeed />} />
-          <Route path="/search" element={<Navigate replace to="/explore" />} />
           <Route path="/create" element={<CreateHub />} />
           <Route path="/create/post" element={<CreatePost />} />
           <Route path="/circles" element={<Circles />} />
@@ -160,7 +151,6 @@ function AppContent() {
               pero la ruta no existía: el comodín final la redirigía a /home
               en silencio y el archivo personal era inalcanzable. */}
           <Route path="/stories/archive" element={conFlag("archive", <StoryArchive />)} />
-          <Route path="/historias" element={<Navigate replace to="/stories/archive" />} />
           <Route path="/capsules" element={conFlag("capsules", <Capsules />)} />
           <Route path="/pulse" element={conFlag("pulse", <Pulse />)} />
           <Route path="/live" element={<Live />} />
@@ -176,30 +166,23 @@ function AppContent() {
           <Route path="/kairos/catalogs" element={<AudioTools key="catalogs" catalogo />} />
           <Route path="/kairos/history" element={<KairosHistory />} />
           <Route path="/kairos/video/jobs" element={<VideoJobs />} />
-          <Route path="/ai" element={<Navigate replace to="/kairos" />} />
-          <Route path="/ai/image" element={<Navigate replace to="/kairos/image" />} />
-          <Route path="/ai/script" element={<Navigate replace to="/kairos/script" />} />
-          <Route path="/ai/video" element={<Navigate replace to="/kairos/video" />} />
-          <Route path="/ai/video/jobs" element={<Navigate replace to="/kairos/video/jobs" />} />
           <Route path="/projects" element={<ProjectsPage />} />
           <Route path="/projects/plantillas" element={<TemplatesPage />} />
           <Route path="/projects/:projectId" element={<ProjectBoard />} />
           <Route path="/library" element={<MediaLibrary />} />
           <Route path="/post/:id" element={<PostDetail />} />
           <Route path="/saved" element={<SavedPosts />} />
-          <Route path="/users" element={<Navigate replace to="/explore" />} />
           <Route path="/profile" element={<Profile />} />
-          <Route path="/profile/:username" element={<ProfileByUsername />} />
-          <Route path="/u/:username" element={<UsernameAlias />} />
-          <Route path="/users/:id" element={<ProfileIdAlias />} />
+          {/* Perfil por @usuario: la misma pantalla resuelve `username` o `id`
+              (el alias `/users/:id` redirige aquí), así que no hay un archivo
+              puente de tres líneas que mantener. */}
+          <Route path="/profile/:username" element={<Profile />} />
           <Route path="/messages" element={<Messages />} />
           <Route path="/messages/:userId" element={<Messages />} />
           <Route path="/conversations" element={<Conversations />} />
           <Route path="/conversations/:conversationId" element={<Conversations />} />
           <Route path="/notifications" element={<Notifications />} />
           <Route path="/settings" element={<Settings onLogout={logout} />} />
-          <Route path="/settings/profile" element={<Navigate replace to="/settings#privacy" />} />
-          <Route path="/settings/security" element={<Navigate replace to="/moderation" />} />
           <Route path="/moderation" element={<ModerationCenter />} />
           <Route path="/admin" element={<AdminRoute user={user}><AdminCenter /></AdminRoute>} />
           <Route path="/admin/catalogos" element={<AdminRoute user={user}><CatalogAdmin /></AdminRoute>} />

@@ -12,13 +12,22 @@ import { api } from "./apiClient";
  * digan «encendido» mientras el menú dice «apagado».
  */
 export const DEFAULT_FLAGS = {
-  aiComposer: true,
   capsules: true,
   pulse: true,
   vertical: true,
   analytics: true,
   archive: true
 };
+
+/**
+ * Flags que existen en el servidor y NO tienen interruptor en la interfaz.
+ *
+ * `aiComposer` cierra la reescritura del compositor en `POST /api/ai`; ninguna
+ * pantalla lo consulta, así que no se pide ni se declara aquí. La lista está
+ * para que la prueba de contrato pueda afirmar que la diferencia entre los dos
+ * lados es exactamente esta y no una bandera olvidada.
+ */
+export const FLAGS_SOLO_SERVIDOR = ["aiComposer"];
 
 let enVuelo = null;
 

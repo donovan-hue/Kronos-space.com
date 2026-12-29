@@ -62,9 +62,17 @@ function rememberUpload({ url, buffer, mimetype, ownerId = null }) {
   }
 
   return new Promise((resolve, reject) => {
+    // El tipo MIME va también en `metadata`: el driver 7 de MongoDB (el que
+    // trae Mongoose 9) dejó de escribir `contentType` en el documento de
+    // `.files`, y sin esto todo lo servido desde GridFS salía como
+    // `application/octet-stream`. Se conserva la lectura del campo antiguo para
+    // los archivos que ya están guardados.
     const stream = store.openUploadStream(filename, {
       contentType: mimetype || "application/octet-stream",
-      metadata: ownerId ? { ownerId: String(ownerId) } : {}
+      metadata: {
+        ...(ownerId ? { ownerId: String(ownerId) } : {}),
+        contentType: mimetype || "application/octet-stream"
+      }
     });
 
     stream.once("error", (error) => {
@@ -94,7 +102,7 @@ function serveDurableUpload(req, res, next) {
       if (res.headersSent) return undefined;
 
       const size = file.length;
-      const type = file.contentType || "application/octet-stream";
+      const type = file.metadata?.contentType || file.contentType || "application/octet-stream";
 
       res.setHeader("Content-Type", type);
       res.setHeader("X-Content-Type-Options", "nosniff");

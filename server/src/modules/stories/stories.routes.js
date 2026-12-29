@@ -33,6 +33,7 @@ const {
   MAX_STICKERS,
   STICKER_TYPES,
   STICKER_POSICIONES,
+  STICKER_FUENTES,
   MAX_STICKER_TEXTO,
   MAX_STICKER_OPCIONES,
   MAX_MUSICA_TITULO
@@ -133,6 +134,20 @@ function parseStoryStickers(value) {
       return { error: "Una mención no puede llevar espacios" };
     }
 
+    if (type === "location") {
+      const lat = Number(raw.lat);
+      const lon = Number(raw.lon);
+      const conMapa = Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
+      stickers.push({ type, text: text.slice(0, MAX_STICKER_TEXTO), position, lat: conMapa ? lat : null, lon: conMapa ? lon : null });
+      continue;
+    }
+
+    if (type === "texto") {
+      const fuente = STICKER_FUENTES.includes(raw.fuente) ? raw.fuente : "clasica";
+      stickers.push({ type, text: limpio, position, fuente });
+      continue;
+    }
+
     stickers.push({ type, text: limpio, position });
   }
 
@@ -165,6 +180,22 @@ async function resolveStoryMusic(value) {
       url: String(pista.url || ""),
       inicio
     }
+  };
+}
+
+/**
+ * Enfoque del medio: el punto (0..1) que queda en el centro al recortar la
+ * historia a pantalla completa. Cualquier valor fuera de rango o no numérico
+ * cae al centro; nunca se rechaza la historia por esto.
+ */
+function normalizarFocalPoint(value) {
+  const x = Number(value?.x);
+  const y = Number(value?.y);
+  const acotar = (n) => Math.round(Math.min(1, Math.max(0, n)) * 1000) / 1000;
+
+  return {
+    x: Number.isFinite(x) ? acotar(x) : 0.5,
+    y: Number.isFinite(y) ? acotar(y) : 0.5
   };
 }
 
@@ -207,7 +238,7 @@ function parseStoryPayload(body = {}) {
   if (stickers.error) return { error: stickers.error };
 
   return {
-    media: { url, type, mimeType, size: Number(rawMedia.size) || 0, alt },
+    media: { url, type, mimeType, size: Number(rawMedia.size) || 0, alt, focalPoint: normalizarFocalPoint(rawMedia.focalPoint) },
     caption,
     audience,
     interactions,
@@ -258,7 +289,8 @@ function normalizeStory(story, viewerId = "") {
       url: story.media?.url || "",
       type: story.media?.type || "image",
       mimeType: story.media?.mimeType || "",
-      alt: story.media?.alt || ""
+      alt: story.media?.alt || "",
+      focalPoint: normalizarFocalPoint(story.media?.focalPoint)
     },
     caption: story.caption || "",
     reactions: summarizeReactions(story.reactions, viewer),
@@ -270,6 +302,8 @@ function normalizeStory(story, viewerId = "") {
       type: sticker.type,
       text: sticker.text || "",
       position: sticker.position || "centro",
+      ...(sticker.type === "texto" ? { fuente: sticker.fuente || "clasica" } : {}),
+      ...(sticker.type === "location" ? { lat: sticker.lat ?? null, lon: sticker.lon ?? null } : {}),
       ...(sticker.type === "poll" ? {
         options: (sticker.options || []).map((opcion) => ({
           label: opcion.label,
@@ -957,3 +991,4 @@ module.exports = router;
 module.exports.parseStoryPayload = parseStoryPayload;
 module.exports.normalizeStory = normalizeStory;
 module.exports.normalizeStoryAudience = normalizeStoryAudience;
+module.exports.normalizarFocalPoint = normalizarFocalPoint;

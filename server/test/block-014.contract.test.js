@@ -15,7 +15,9 @@ test("014: los borradores pertenecen a un autor y mantienen el límite persistid
   assert.equal(authorPath.options.required, true);
   assert.equal(contentPath.options.maxlength, 5000);
   assert.equal(mediaItemsPath.instance, "Array");
-  assert.equal(mediaItemsPath.caster.schema.path("url").options.maxlength, 2000);
+  // Mongoose 9 renombró el tipo interno del array: `caster` → `embeddedSchemaType`.
+  const mediaCaster = mediaItemsPath.caster || mediaItemsPath.embeddedSchemaType;
+  assert.equal(mediaCaster.schema.path("url").options.maxlength, 2000);
   assert.equal(mediaItemsPath.validators[0].validator([]), true);
   assert.equal(mediaItemsPath.validators[0].validator(Array.from({ length: 5 }, () => ({ url: "x" }))), false);
   assert.ok(Draft.schema.indexes().some(([fields]) => fields.author === 1 && fields.updatedAt === -1));

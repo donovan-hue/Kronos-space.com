@@ -153,6 +153,7 @@ export default function StoryCreator({ open, onClose, onCreated }) {
   const [miUbicacion, setMiUbicacion] = useState(null);
   const [leyendoUbicacion, setLeyendoUbicacion] = useState(false);
   const [lugarElegido, setLugarElegido] = useState("");
+  const ubicacionPedida = useRef(false);
   const [cargandoTendencias, setCargandoTendencias] = useState(false);
   const [amigos, setAmigos] = useState([]);
   const [buscandoAmigos, setBuscandoAmigos] = useState(false);
@@ -250,6 +251,16 @@ export default function StoryCreator({ open, onClose, onCreated }) {
     if (![...PANELES_TEXTO, "etiqueta", "ubicacion"].includes(panel)) return undefined;
     const temporizador = setTimeout(() => (panel === "ubicacion" ? lugarRef.current : textoRef.current)?.focus(), 40);
     return () => clearTimeout(temporizador);
+  }, [panel]);
+
+  // Al abrir «Ubicación» se intenta primero la del celular; si no hay, el
+  // buscador es lo que queda.
+  useEffect(() => {
+    if (panel !== "ubicacion" || ubicacionPedida.current) return undefined;
+    ubicacionPedida.current = true;
+    leerUbicacionDelCelular();
+    return undefined;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [panel]);
 
   // Buscar el lugar o la dirección. Se puede pedir con el botón «Buscar» o
@@ -400,13 +411,13 @@ export default function StoryCreator({ open, onClose, onCreated }) {
     setLugarElegido(texto);
   }
 
-  /** «Activar»: pide permiso y busca el sitio donde está la persona. */
-  function usarMiUbicacion() {
-    setErrorLugar("");
-    if (!navigator.geolocation) {
-      setErrorLugar("Este navegador no sabe dónde estás.");
-      return;
-    }
+  /**
+   * Lee la ubicación del celular sola, sin botón: si está activada, el lugar
+   * donde estás aparece el primero de la lista. Si está apagada o sin permiso,
+   * no se molesta con avisos: la barra de búsqueda es el camino.
+   */
+  function leerUbicacionDelCelular() {
+    if (typeof navigator === "undefined" || !navigator.geolocation) return;
 
     setLeyendoUbicacion(true);
     navigator.geolocation.getCurrentPosition(
@@ -415,20 +426,13 @@ export default function StoryCreator({ open, onClose, onCreated }) {
         const lon = posicion.coords.longitude;
         setMiUbicacion({ lat, lon });
         lugarAqui(lat, lon)
-          .then(({ lugar, motivo }) => {
-            if (lugar) {
-              setLugares([lugar]);
-              setErrorLugar("");
-            } else {
-              setErrorLugar(motivo || "Ahí no hay un lugar con nombre.");
-            }
+          .then(({ lugar }) => {
+            if (!lugar) return;
+            setLugares((actual) => [lugar, ...actual.filter((item) => item.id !== lugar.id)]);
           })
           .finally(() => setLeyendoUbicacion(false));
       },
-      () => {
-        setLeyendoUbicacion(false);
-        setErrorLugar("Sin permiso de ubicación: busca el lugar por su nombre.");
-      },
+      () => setLeyendoUbicacion(false),
       { enableHighAccuracy: true, timeout: 10000 }
     );
   }
@@ -804,17 +808,7 @@ export default function StoryCreator({ open, onClose, onCreated }) {
             </ul>
           )}
 
-          {/* La ubicación del celular es el respaldo, no el botón de la barra. */}
-          <button
-            type="button"
-            className="k-button k-button-ghost"
-            onClick={usarMiUbicacion}
-            disabled={leyendoUbicacion}
-            aria-label="Usar la ubicación de mi celular"
-            style={{ justifySelf: "start", padding: "4px 8px" }}
-          >
-            📍 {leyendoUbicacion ? "Leyendo tu ubicación…" : "Usar la ubicación de mi celular"}
-          </button>
+          {leyendoUbicacion && <small className="k-muted">Leyendo la ubicación de tu celular…</small>}
         </div>
       )}
 

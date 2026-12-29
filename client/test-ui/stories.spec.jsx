@@ -426,7 +426,7 @@ test("se elige un resultado a mano y se ve en la historia aunque no haya foto", 
   expect(screen.getByText(/Añadido: 📍 Tlaquepaque, Jalisco/)).toBeTruthy();
 });
 
-test("la ubicación del celular es el respaldo cuando no encuentran el lugar", async () => {
+test("la ubicación del celular sale sola al abrir Ubicación, sin botón", async () => {
   placesService.lugarAqui.mockResolvedValue({
     lugar: { id: "n1", nombre: "Tlaquepaque", cadena: ["Tlaquepaque", "Jalisco", "México"], lat: 20.64, lon: -103.31 },
     motivo: ""
@@ -446,17 +446,37 @@ test("la ubicación del celular es el respaldo cuando no encuentran el lugar", a
     </MemoryRouter>
   );
 
-  const file = new File(["imagen"], "historia.jpg", { type: "image/jpeg" });
-  fireEvent.change(screen.getByLabelText("Imagen o video de la historia"), { target: { files: [file] } });
-
   fireEvent.click(screen.getByRole("button", { name: "Ubicación" }));
-  fireEvent.click(screen.getByRole("button", { name: "Usar la ubicación de mi celular" }));
 
+  // No hay botón de «activar»: el lugar aparece solo en la lista.
+  expect(screen.queryByRole("button", { name: /ubicación de mi celular/i })).toBeNull();
   const opcion = await screen.findByRole("button", { name: "Elegir lugar Tlaquepaque" });
   expect(placesService.lugarAqui).toHaveBeenCalledWith(20.64, -103.31);
-  fireEvent.click(opcion);
 
+  fireEvent.click(opcion);
   expect(screen.getByRole("button", { name: "Mover sticker Tlaquepaque, Jalisco" })).toBeTruthy();
+
+  Object.defineProperty(navigator, "geolocation", { configurable: true, value: original });
+});
+
+test("si el celular no da la ubicación, queda el buscador", async () => {
+  const original = navigator.geolocation;
+  Object.defineProperty(navigator, "geolocation", {
+    configurable: true,
+    value: { getCurrentPosition: (_exito, fallo) => fallo(new Error("sin permiso")) }
+  });
+
+  render(
+    <MemoryRouter>
+      <StoryCreator open onClose={vi.fn()} onCreated={vi.fn()} />
+    </MemoryRouter>
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Ubicación" }));
+
+  // Sin permiso no se regaña: la barra sigue ahí para escribir el lugar.
+  expect(screen.getByLabelText("Buscar lugar o dirección")).toBeTruthy();
+  expect(screen.queryByText(/sin permiso/i)).toBeNull();
 
   Object.defineProperty(navigator, "geolocation", { configurable: true, value: original });
 });

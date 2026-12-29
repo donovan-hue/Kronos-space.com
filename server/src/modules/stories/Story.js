@@ -174,6 +174,19 @@ const storyStickerSchema = new mongoose.Schema(
       enum: STICKER_FUENTES,
       default: "clasica"
     },
+    // Solo la ubicación: dónde está el lugar, para abrirlo en el mapa.
+    lat: {
+      type: Number,
+      min: -90,
+      max: 90,
+      default: null
+    },
+    lon: {
+      type: Number,
+      min: -180,
+      max: 180,
+      default: null
+    },
     // Encuestas: quién votó qué. Se usa para no votar dos veces y para el
     // conteo; nunca se expone la lista de votantes.
     votes: {

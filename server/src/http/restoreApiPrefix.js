@@ -31,6 +31,7 @@ const PREFIJOS = [
   "/collections",
   "/circles",
   "/stories",
+  "/places",
   "/capsules",
   "/pulse",
   "/analytics",

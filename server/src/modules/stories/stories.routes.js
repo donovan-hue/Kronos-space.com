@@ -134,6 +134,14 @@ function parseStoryStickers(value) {
       return { error: "Una mención no puede llevar espacios" };
     }
 
+    if (type === "location") {
+      const lat = Number(raw.lat);
+      const lon = Number(raw.lon);
+      const conMapa = Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
+      stickers.push({ type, text: text.slice(0, MAX_STICKER_TEXTO), position, lat: conMapa ? lat : null, lon: conMapa ? lon : null });
+      continue;
+    }
+
     if (type === "texto") {
       const fuente = STICKER_FUENTES.includes(raw.fuente) ? raw.fuente : "clasica";
       stickers.push({ type, text: limpio, position, fuente });
@@ -295,6 +303,7 @@ function normalizeStory(story, viewerId = "") {
       text: sticker.text || "",
       position: sticker.position || "centro",
       ...(sticker.type === "texto" ? { fuente: sticker.fuente || "clasica" } : {}),
+      ...(sticker.type === "location" ? { lat: sticker.lat ?? null, lon: sticker.lon ?? null } : {}),
       ...(sticker.type === "poll" ? {
         options: (sticker.options || []).map((opcion) => ({
           label: opcion.label,

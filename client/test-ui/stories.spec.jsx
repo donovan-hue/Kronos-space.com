@@ -11,6 +11,7 @@ import * as circlesService from "../src/services/circlesService";
 import * as authStorage from "../src/services/authStorage";
 import * as usersService from "../src/services/usersService";
 import * as discoveryService from "../src/services/discoveryService";
+import * as placesService from "../src/services/placesService";
 
 vi.mock("../src/services/storiesService", () => ({
   createStory: vi.fn(),
@@ -49,6 +50,11 @@ vi.mock("../src/services/discoveryService", () => ({
   getTendencias: vi.fn()
 }));
 
+vi.mock("../src/services/placesService", () => ({
+  buscarLugares: vi.fn(),
+  lugarAqui: vi.fn()
+}));
+
 const ME = { _id: "user-me", username: "donovan", displayName: "Donovan", avatar: "" };
 const ANA = { _id: "user-ana", username: "ana", displayName: "Ana", avatar: "" };
 
@@ -85,6 +91,8 @@ beforeEach(() => {
   circlesService.getCircles.mockResolvedValue([{ _id: "circle-1", name: "Equipo" }]);
   usersService.searchUsers.mockResolvedValue({ users: [] });
   discoveryService.getTendencias.mockResolvedValue({ tendencias: [], motivo: "" });
+  placesService.buscarLugares.mockResolvedValue({ lugares: [], motivo: "" });
+  placesService.lugarAqui.mockResolvedValue({ lugar: null, motivo: "" });
 });
 
 afterEach(() => cleanup());
@@ -339,6 +347,93 @@ test("cada icono abre su panel y solo eso: sin textos ni botones de otras seccio
   expect(screen.queryByLabelText("Buscar amigo para mencionar")).toBeNull();
   // …y recomendaciones para tocar debajo (sin datos aún, sugerencias).
   expect(await screen.findByRole("group", { name: "Etiquetas sugeridas" })).toBeTruthy();
+});
+
+test("el icono de ubicación busca el lugar en el mapa y lo pone en la historia", async () => {
+  placesService.buscarLugares.mockResolvedValue({
+    lugares: [
+      {
+        id: "n123",
+        nombre: "Playa Las Glorias",
+        direccion: "Playa Las Glorias, Puerto Vallarta, Jalisco, México",
+        cadena: ["Las Glorias", "Puerto Vallarta", "Jalisco", "México"],
+        lat: 20.6534,
+        lon: -105.2253,
+        googleUrl: "https://www.google.com/maps/search/?api=1&query=20.6534%2C-105.2253"
+      }
+    ],
+    motivo: ""
+  });
+
+  render(
+    <MemoryRouter>
+      <StoryCreator open onClose={vi.fn()} onCreated={vi.fn()} />
+    </MemoryRouter>
+  );
+
+  const file = new File(["imagen"], "historia.jpg", { type: "image/jpeg" });
+  fireEvent.change(screen.getByLabelText("Imagen o video de la historia"), { target: { files: [file] } });
+
+  fireEvent.click(screen.getByRole("button", { name: "Ubicación" }));
+  const barra = screen.getByLabelText("Buscar lugar o dirección");
+  fireEvent.change(barra, { target: { value: "playa" } });
+
+  await waitFor(() => expect(placesService.buscarLugares).toHaveBeenCalledWith("playa", {}), { timeout: 3000 });
+
+  // El resultado trae el pueblo y la cadena del sitio, como en el mapa.
+  const opcion = await screen.findByRole("button", { name: "Elegir lugar Playa Las Glorias" });
+  expect(screen.getByText("Las Glorias · Puerto Vallarta · Jalisco · México")).toBeTruthy();
+  fireEvent.click(opcion);
+
+  expect(screen.getByRole("button", { name: "Mover sticker Playa Las Glorias, Puerto Vallarta" })).toBeTruthy();
+
+  fireEvent.click(screen.getByRole("button", { name: "Siguiente" }));
+  fireEvent.click(screen.getByRole("button", { name: "Publicar historia" }));
+
+  await waitFor(() =>
+    expect(storiesService.createStory).toHaveBeenCalledWith(
+      expect.objectContaining({
+        stickers: [
+          { type: "location", text: "Playa Las Glorias, Puerto Vallarta", position: "centro", lat: 20.6534, lon: -105.2253 }
+        ]
+      })
+    )
+  );
+});
+
+test("«Activar» usa el GPS y ofrece el lugar donde estás", async () => {
+  placesService.lugarAqui.mockResolvedValue({
+    lugar: { id: "n1", nombre: "Tlaquepaque", cadena: ["Tlaquepaque", "Jalisco", "México"], lat: 20.64, lon: -103.31 },
+    motivo: ""
+  });
+
+  const original = navigator.geolocation;
+  Object.defineProperty(navigator, "geolocation", {
+    configurable: true,
+    value: {
+      getCurrentPosition: (exito) => exito({ coords: { latitude: 20.64, longitude: -103.31 } })
+    }
+  });
+
+  render(
+    <MemoryRouter>
+      <StoryCreator open onClose={vi.fn()} onCreated={vi.fn()} />
+    </MemoryRouter>
+  );
+
+  const file = new File(["imagen"], "historia.jpg", { type: "image/jpeg" });
+  fireEvent.change(screen.getByLabelText("Imagen o video de la historia"), { target: { files: [file] } });
+
+  fireEvent.click(screen.getByRole("button", { name: "Ubicación" }));
+  fireEvent.click(screen.getByRole("button", { name: "Usar mi ubicación" }));
+
+  const opcion = await screen.findByRole("button", { name: "Elegir lugar Tlaquepaque" });
+  expect(placesService.lugarAqui).toHaveBeenCalledWith(20.64, -103.31);
+  fireEvent.click(opcion);
+
+  expect(screen.getByRole("button", { name: "Mover sticker Tlaquepaque, Jalisco" })).toBeTruthy();
+
+  Object.defineProperty(navigator, "geolocation", { configurable: true, value: original });
 });
 
 test("el icono # abre la barra para escribir la etiqueta y la añade al pulsar Añadir", async () => {

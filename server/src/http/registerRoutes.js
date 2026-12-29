@@ -14,6 +14,7 @@ const projectRoutes = require("../modules/projects/projects.routes");
 const collectionRoutes = require("../modules/collections/collections.routes");
 const circleRoutes = require("../modules/circles/circles.routes");
 const storyRoutes = require("../modules/stories/stories.routes");
+const placeRoutes = require("../modules/places/places.routes");
 const capsuleRoutes = require("../modules/capsules/capsules.routes");
 const pulseRoutes = require("../modules/pulse/pulse.routes");
 const analyticsRoutes = require("../modules/analytics/analytics.routes");
@@ -84,6 +85,7 @@ function registerRoutes(app, { authLimiter, abuseLimiter }) {
   app.use("/api/collections", abuseLimiter, collectionRoutes);
   app.use("/api/circles", abuseLimiter, circleRoutes);
   app.use("/api/stories", abuseLimiter, storyRoutes);
+  app.use("/api/places", abuseLimiter, placeRoutes);
   app.use("/api/capsules", abuseLimiter, flag(MODULE_FLAGS.capsules), capsuleRoutes);
   app.use("/api/pulse", abuseLimiter, flag(MODULE_FLAGS.pulse), pulseRoutes);
   app.use("/api/analytics", abuseLimiter, flag(MODULE_FLAGS.analytics), analyticsRoutes);

@@ -8,6 +8,7 @@ import { obtenerCatalogoMusica } from "../../../services/musicService";
 import { storySchema, STORY_AUDIENCE_TYPES } from "../../../schemas";
 import { searchUsers } from "../../../services/usersService";
 import { getTendencias } from "../../../services/discoveryService";
+import { buscarLugares, lugarAqui } from "../../../services/placesService";
 import MediaFraming from "../../../components/media/MediaFraming";
 import IconoCromo from "../../../components/ui/IconoCromo";
 import { ENCUADRE_INICIAL, enfoqueDesdeEncuadre } from "../../../lib/encuadre";
@@ -20,7 +21,7 @@ import { ENCUADRE_INICIAL, enfoqueDesdeEncuadre } from "../../../lib/encuadre";
 const PANELES_STICKER = ["emojis", "mencion", "etiqueta", "ubicacion", "pregunta", "texto"];
 // Los que se escriben sobre la imagen: al pulsarlos aparece el cursor (sin
 // barra ni caja) y el teclado.
-const PANELES_TEXTO = ["texto", "ubicacion", "pregunta"];
+const PANELES_TEXTO = ["texto", "pregunta"];
 const TIPO_POR_PANEL = { texto: "texto", etiqueta: "hashtag", ubicacion: "location", pregunta: "question" };
 const NOMBRE_EDITOR = {
   texto: "Texto sobre la imagen",
@@ -145,11 +146,18 @@ export default function StoryCreator({ open, onClose, onCreated }) {
   const [audienciaAbierta, setAudienciaAbierta] = useState(false);
   const [busquedaAmigo, setBusquedaAmigo] = useState("");
   const [tendencias, setTendencias] = useState([]);
+  const [busquedaLugar, setBusquedaLugar] = useState("");
+  const [lugares, setLugares] = useState([]);
+  const [buscandoLugares, setBuscandoLugares] = useState(false);
+  const [errorLugar, setErrorLugar] = useState("");
+  const [miUbicacion, setMiUbicacion] = useState(null);
+  const [leyendoUbicacion, setLeyendoUbicacion] = useState(false);
   const [cargandoTendencias, setCargandoTendencias] = useState(false);
   const [amigos, setAmigos] = useState([]);
   const [buscandoAmigos, setBuscandoAmigos] = useState(false);
   const [panel, setPanel] = useState("");
   const textoRef = useRef(null);
+  const lugarRef = useRef(null);
   const inputRef = useRef(null);
   const objectUrlRef = useRef("");
   const lienzoRef = useRef(null);
@@ -238,10 +246,41 @@ export default function StoryCreator({ open, onClose, onCreated }) {
   // Al pulsar un icono de texto, el cursor aparece sobre la imagen y el teclado
   // se abre solo: nada de barras ni cajas. Con «#» la barra va en el panel.
   useEffect(() => {
-    if (![...PANELES_TEXTO, "etiqueta"].includes(panel)) return undefined;
-    const temporizador = setTimeout(() => textoRef.current?.focus(), 40);
+    if (![...PANELES_TEXTO, "etiqueta", "ubicacion"].includes(panel)) return undefined;
+    const temporizador = setTimeout(() => (panel === "ubicacion" ? lugarRef.current : textoRef.current)?.focus(), 40);
     return () => clearTimeout(temporizador);
   }, [panel]);
+
+  // Buscar el lugar o la dirección: se espera a que haya dos letras y a que la
+  // persona deje de teclear, para no golpear el servicio público del mapa.
+  useEffect(() => {
+    if (panel !== "ubicacion") return undefined;
+    const consulta = busquedaLugar.trim();
+    if (consulta.length < 2) {
+      setLugares([]);
+      setBuscandoLugares(false);
+      return undefined;
+    }
+
+    let vivo = true;
+    setBuscandoLugares(true);
+    const temporizador = setTimeout(() => {
+      buscarLugares(consulta, miUbicacion ? { lat: miUbicacion.lat, lon: miUbicacion.lon } : {})
+        .then(({ lugares: filas, motivo }) => {
+          if (!vivo) return;
+          setLugares(Array.isArray(filas) ? filas : []);
+          setErrorLugar(motivo || "");
+        })
+        .finally(() => {
+          if (vivo) setBuscandoLugares(false);
+        });
+    }, 350);
+
+    return () => {
+      vivo = false;
+      clearTimeout(temporizador);
+    };
+  }, [panel, busquedaLugar, miUbicacion]);
 
   // Etiquetas por alcance real: personas distintas y publicaciones de los
   // últimos siete días. Sin datos, se ofrecen sugerencias sin cifras.
@@ -325,6 +364,61 @@ export default function StoryCreator({ open, onClose, onCreated }) {
     if (stickers.length >= 12) return;
     setStickers((actual) => [...actual, { type: "emoji", text: emoji, position: "centro" }]);
     setError("");
+  }
+
+  function agregarLugar(lugar) {
+    if (!lugar || stickers.length >= 12) return;
+    const cadena = Array.isArray(lugar.cadena) ? lugar.cadena : [];
+    const pueblo = cadena[1] || cadena[0] || "";
+    const nombre = lugar.nombre || "";
+    if (!nombre) return;
+    const texto = (pueblo && pueblo !== nombre ? `${nombre}, ${pueblo}` : nombre).slice(0, 120);
+
+    setStickers((actual) => [
+      ...actual,
+      {
+        type: "location",
+        text: texto,
+        position: "centro",
+        ...(Number.isFinite(lugar.lat) && Number.isFinite(lugar.lon) ? { lat: lugar.lat, lon: lugar.lon } : {})
+      }
+    ]);
+    setBusquedaLugar("");
+    setLugares([]);
+    setError("");
+  }
+
+  /** «Activar»: pide permiso y busca el sitio donde está la persona. */
+  function usarMiUbicacion() {
+    setErrorLugar("");
+    if (!navigator.geolocation) {
+      setErrorLugar("Este navegador no sabe dónde estás.");
+      return;
+    }
+
+    setLeyendoUbicacion(true);
+    navigator.geolocation.getCurrentPosition(
+      (posicion) => {
+        const lat = posicion.coords.latitude;
+        const lon = posicion.coords.longitude;
+        setMiUbicacion({ lat, lon });
+        lugarAqui(lat, lon)
+          .then(({ lugar, motivo }) => {
+            if (lugar) {
+              setLugares([lugar]);
+              setErrorLugar("");
+            } else {
+              setErrorLugar(motivo || "Ahí no hay un lugar con nombre.");
+            }
+          })
+          .finally(() => setLeyendoUbicacion(false));
+      },
+      () => {
+        setLeyendoUbicacion(false);
+        setErrorLugar("Sin permiso de ubicación: busca el lugar por su nombre.");
+      },
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
   }
 
   function agregarEtiqueta(tema) {
@@ -633,6 +727,67 @@ export default function StoryCreator({ open, onClose, onCreated }) {
         </div>
       )}
 
+      {panel === "ubicacion" && (
+        <div style={{ display: "grid", gap: 8 }}>
+          <div style={{ display: "flex", gap: 6 }}>
+            <input
+              ref={lugarRef}
+              value={busquedaLugar}
+              onChange={(event) => setBusquedaLugar(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && lugares.length > 0) {
+                  event.preventDefault();
+                  agregarLugar(lugares[0]);
+                }
+              }}
+              maxLength={80}
+              autoFocus
+              spellCheck={false}
+              placeholder="Dirección, domicilio o lugar"
+              aria-label="Buscar lugar o dirección"
+              style={{ flex: 1, minWidth: 0 }}
+            />
+            <button
+              type="button"
+              className="k-button k-button-secondary"
+              onClick={usarMiUbicacion}
+              disabled={leyendoUbicacion}
+              aria-label="Usar mi ubicación"
+            >
+              {leyendoUbicacion ? "…" : "Activar"}
+            </button>
+          </div>
+
+          {buscandoLugares && <small className="k-muted">Buscando lugares…</small>}
+          {errorLugar && <small style={{ color: "#ff9b9b" }}>{errorLugar}</small>}
+
+          {lugares.length > 0 && (
+            <ul
+              role="list"
+              aria-label="Lugares encontrados"
+              style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 4, maxHeight: 170, overflowY: "auto" }}
+            >
+              {lugares.map((lugar) => (
+                <li key={lugar.id || `${lugar.lat},${lugar.lon}`}>
+                  <button
+                    type="button"
+                    className="k-button k-button-ghost"
+                    onClick={() => agregarLugar(lugar)}
+                    aria-label={`Elegir lugar ${lugar.nombre}`}
+                    style={{ width: "100%", display: "grid", gap: 2, justifyItems: "start", textAlign: "left", padding: "6px 8px" }}
+                  >
+                    <strong style={{ fontSize: "0.95rem" }}>{lugar.nombre}</strong>
+                    {Array.isArray(lugar.cadena) && lugar.cadena.length > 0 && (
+                      <small className="k-muted">{lugar.cadena.join(" · ")}</small>
+                    )}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
       {panel === "texto" && (
         <div role="group" aria-label="Tipo de letra" style={{ display: "flex", gap: 6, overflowX: "auto" }}>
           {FUENTES_TEXTO.map((fuente) => (
@@ -793,10 +948,12 @@ export default function StoryCreator({ open, onClose, onCreated }) {
                         touchAction: "none",
                         ...(sticker.type === "texto"
                           ? { ...estiloFuente(sticker.fuente), background: "transparent", fontSize: "1.4rem", textShadow: "0 2px 12px rgba(0, 0, 0, 0.9)" }
-                          : { background: "rgba(0, 0, 0, 0.72)" })
+                          : sticker.type === "location"
+                            ? { background: "#fff", color: "#111", borderRadius: 10, padding: "6px 12px", fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.02em", fontSize: "0.85rem" }
+                            : { background: "rgba(0, 0, 0, 0.72)" })
                       }}
                     >
-                      {textoSticker(sticker)}
+                      {sticker.type === "location" ? `📍 ${sticker.text}` : textoSticker(sticker)}
                     </button>
                   ))}
                 </div>

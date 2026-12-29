@@ -61,7 +61,23 @@ function Etiqueta({ sticker }) {
     );
   }
   if (sticker.type === "location") {
-    return <span className="k-story-sticker k-story-sticker-location">⌖ {sticker.text}</span>;
+    // Píldora blanca con el pin, como en la captura, y el lugar abre Google
+    // Maps con sus coordenadas si las tiene.
+    const enlace = Number.isFinite(sticker.lat) && Number.isFinite(sticker.lon)
+      ? `https://www.google.com/maps/search/?api=1&query=${sticker.lat}%2C${sticker.lon}`
+      : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(sticker.text || "")}`;
+
+    return (
+      <a
+        className="k-story-sticker k-story-sticker-location"
+        href={enlace}
+        target="_blank"
+        rel="noreferrer noopener"
+        style={{ background: "#fff", color: "#111", borderRadius: 10, padding: "6px 12px", fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.02em", fontSize: "0.85rem", textDecoration: "none" }}
+      >
+        📍 {sticker.text}
+      </a>
+    );
   }
   return <span className="k-story-sticker k-story-sticker-question">{sticker.text}</span>;
 }

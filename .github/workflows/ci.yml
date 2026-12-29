@@ -30,36 +30,46 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        if: ${{ !cancelled() }}
+        uses: actions/checkout@v5
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        if: ${{ !cancelled() }}
+        uses: actions/setup-node@v5
         with:
           node-version: 20
           cache: npm
 
       - name: Install dependencies
+        if: ${{ !cancelled() }}
         run: npm ci
 
       - name: Validate workflow YAML
+        if: ${{ !cancelled() }}
         run: npm run validate:workflows
 
       - name: Test workflow validation
+        if: ${{ !cancelled() }}
         run: npm run test:workflows
 
       - name: Audit dependencies (including development tools)
+        if: ${{ !cancelled() }}
         run: npm run audit:dependencies
 
       - name: Validate dependency tree
+        if: ${{ !cancelled() }}
         run: npm ls --all
 
       - name: Lint (client, server, scripts, guardian)
+        if: ${{ !cancelled() }}
         run: npm run lint
 
       - name: Build client
+        if: ${{ !cancelled() }}
         run: npm run build
 
       - name: Upload build artifact
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
           name: kronos-build
@@ -75,7 +85,8 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        if: ${{ !cancelled() }}
+        uses: actions/checkout@v5
         with:
           # `fetch-depth: 0` por un solo paso: el chequeo de espacios necesita
           # la base de comparación. Sin historial, `git merge-base` falla y el
@@ -83,6 +94,7 @@ jobs:
           fetch-depth: 0
 
       - name: Whitespace and conflict markers (git diff --check)
+        if: ${{ !cancelled() }}
         run: |
           set -uo pipefail
           if [ "${{ github.event_name }}" = "pull_request" ]; then
@@ -97,27 +109,33 @@ jobs:
           git diff --check "$base" "${GITHUB_SHA}"
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        if: ${{ !cancelled() }}
+        uses: actions/setup-node@v5
         with:
           node-version: 20
           cache: npm
 
       - name: Install dependencies
+        if: ${{ !cancelled() }}
         run: npm ci
 
       - name: Lint
+        if: ${{ !cancelled() }}
         run: npm run lint
 
       - name: Download build artifact
+        if: ${{ !cancelled() }}
         uses: actions/download-artifact@v4
         with:
           name: kronos-build
           path: client/dist
 
       - name: Sweep inert utilities
+        if: ${{ !cancelled() }}
         run: node scripts/ci/barrido-utilidades.mjs --estricto
 
       - name: Validate server syntax
+        if: ${{ !cancelled() }}
         run: |
           set -euo pipefail
           node --check server/src/server.js
@@ -126,6 +144,7 @@ jobs:
           node --check scripts/openrouter-smoke.js
 
       - name: Validate auth and core modules syntax
+        if: ${{ !cancelled() }}
         run: |
           set -euo pipefail
           node --check server/src/middleware/auth.js
@@ -144,9 +163,11 @@ jobs:
           node --check server/src/middleware/requireAdmin.js
 
       - name: Sweep declared mocks (E2E y navegador sin dobles ocultos)
+        if: ${{ !cancelled() }}
         run: node scripts/ci/barrido-no-mock.mjs --estricto
 
       - name: Run server tests
+        if: ${{ !cancelled() }}
         working-directory: server
         run: |
           set -uo pipefail
@@ -165,10 +186,12 @@ jobs:
           exit "$estado"
 
       - name: Run client tests
+        if: ${{ !cancelled() }}
         working-directory: client
         run: npm test
 
       - name: Verify deployed environment (read-only)
+        if: ${{ !cancelled() }}
         id: verify_deploy
         continue-on-error: true
         env:
@@ -240,7 +263,8 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        if: ${{ !cancelled() }}
+        uses: actions/checkout@v5
 
       # Node 22 aquí, y solo aquí, a propósito: los umbrales se leen de la
       # tabla que imprime `--experimental-test-coverage`, y `--test-coverage-include`
@@ -249,15 +273,18 @@ jobs:
       # `server/package.json` y el de la plataforma; cambiarlo es decisión del
       # propietario, no de este paso.
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        if: ${{ !cancelled() }}
+        uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
 
       - name: Install dependencies
+        if: ${{ !cancelled() }}
         run: npm ci
 
       - name: Coverage floors (server + client contracts)
+        if: ${{ !cancelled() }}
         run: npm run coverage
 
   browser:
@@ -267,28 +294,34 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        if: ${{ !cancelled() }}
+        uses: actions/checkout@v5
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        if: ${{ !cancelled() }}
+        uses: actions/setup-node@v5
         with:
           node-version: 20
           cache: npm
 
       - name: Install dependencies
+        if: ${{ !cancelled() }}
         run: npm ci
 
       - name: Install Chromium
+        if: ${{ !cancelled() }}
         working-directory: client
         run: npx playwright install --with-deps chromium
 
       - name: Download build artifact
+        if: ${{ !cancelled() }}
         uses: actions/download-artifact@v4
         with:
           name: kronos-build
           path: client/dist
 
       - name: Browser tests
+        if: ${{ !cancelled() }}
         env:
           KRONOS_BROWSER_PRODUCTION: "1"
         working-directory: client

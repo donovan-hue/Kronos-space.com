@@ -276,9 +276,7 @@ test("un sticker se coloca en su franja y viaja con la historia", async () => {
   const file = new File(["imagen"], "historia.jpg", { type: "image/jpeg" });
   fireEvent.change(screen.getByLabelText("Imagen o video de la historia"), { target: { files: [file] } });
 
-  // El constructor de stickers vive en el raíl derecho; el banco de emojis es
-  // el tipo por defecto, así que primero se elige «Etiqueta».
-  fireEvent.click(screen.getByRole("button", { name: "Stickers" }));
+  // Cada icono del raíl abre lo suyo: «Etiqueta» trae su campo y nada más.
   fireEvent.click(screen.getByRole("button", { name: "Etiqueta" }));
   fireEvent.change(screen.getByLabelText("Texto del sticker"), { target: { value: "noche" } });
   fireEvent.click(screen.getByRole("button", { name: "Añadir" }));
@@ -300,6 +298,37 @@ test("un sticker se coloca en su franja y viaja con la historia", async () => {
   );
 });
 
+test("cada icono abre su panel y solo eso: sin textos ni botones de otras secciones", async () => {
+  render(
+    <MemoryRouter>
+      <StoryCreator open onClose={vi.fn()} onCreated={vi.fn()} />
+    </MemoryRouter>
+  );
+
+  const file = new File(["imagen"], "historia.jpg", { type: "image/jpeg" });
+  fireEvent.change(screen.getByLabelText("Imagen o video de la historia"), { target: { files: [file] } });
+
+  fireEvent.click(screen.getByRole("button", { name: "Emojis" }));
+
+  // Solo el banco de emojis: ni la explicación de franjas, ni el buscador de
+  // menciones, ni el campo de etiqueta, ni el botón «Añadir» de otra sección.
+  expect(screen.getByRole("group", { name: "Banco de emojis" })).toBeTruthy();
+  expect(screen.queryByText(/Tres franjas/)).toBeNull();
+  expect(screen.queryByLabelText("Buscar amigo para mencionar")).toBeNull();
+  expect(screen.queryByLabelText("Texto del sticker")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Añadir" })).toBeNull();
+  // Y los emojis salen en cuadrícula, no uno debajo de otro.
+  expect(screen.getAllByRole("button", { name: /Añadir emoji/ }).length).toBeGreaterThan(20);
+
+  fireEvent.click(screen.getByRole("button", { name: "Mención" }));
+  expect(screen.getByLabelText("Buscar amigo para mencionar")).toBeTruthy();
+  expect(screen.queryByRole("group", { name: "Banco de emojis" })).toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: "Etiqueta" }));
+  expect(screen.getByLabelText("Texto del sticker")).toBeTruthy();
+  expect(screen.queryByLabelText("Buscar amigo para mencionar")).toBeNull();
+});
+
 test("el banco de emojis añade un sticker que viaja con la historia", async () => {
   render(
     <MemoryRouter>
@@ -310,7 +339,7 @@ test("el banco de emojis añade un sticker que viaja con la historia", async () 
   const file = new File(["imagen"], "historia.jpg", { type: "image/jpeg" });
   fireEvent.change(screen.getByLabelText("Imagen o video de la historia"), { target: { files: [file] } });
 
-  fireEvent.click(screen.getByRole("button", { name: "Stickers" }));
+  fireEvent.click(screen.getByRole("button", { name: "Emojis" }));
   fireEvent.click(screen.getByRole("button", { name: "Añadir emoji 🔥" }));
 
   expect(screen.getByRole("button", { name: "Mover sticker 🔥" })).toBeTruthy();
@@ -339,7 +368,6 @@ test("mencionar es buscar al amigo y elegirlo, no escribirse el usuario", async 
   const file = new File(["imagen"], "historia.jpg", { type: "image/jpeg" });
   fireEvent.change(screen.getByLabelText("Imagen o video de la historia"), { target: { files: [file] } });
 
-  fireEvent.click(screen.getByRole("button", { name: "Stickers" }));
   fireEvent.click(screen.getByRole("button", { name: "Mención" }));
   fireEvent.change(screen.getByLabelText("Buscar amigo para mencionar"), { target: { value: "an" } });
 

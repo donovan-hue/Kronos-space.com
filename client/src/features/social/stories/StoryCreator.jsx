@@ -1,6 +1,6 @@
 import { createPortal } from "react-dom";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AtSign, ChevronDown, ChevronUp, Globe2, Hash, HelpCircle, ImagePlus, ListChecks, MapPin, Music, Smile, SmilePlus, Type, X } from "lucide-react";
+import { AtSign, ChevronDown, ChevronUp, Globe2, Hash, HelpCircle, ImagePlus, ListChecks, MapPin, Music, Smile, Type, X } from "lucide-react";
 import { uploadMedia } from "../../../services/postsService";
 import { createStory } from "../../../services/storiesService";
 import { getCircles } from "../../../services/circlesService";
@@ -14,14 +14,10 @@ import { ENCUADRE_INICIAL, enfoqueDesdeEncuadre } from "../../../lib/encuadre";
 // Stickers (bloque 1.3). No se suben imágenes: se guardan datos y la historia
 // los pinta con sus estilos, así una mención es un enlace de verdad y una
 // encuesta se puede votar.
-const STICKER_TIPOS = [
-  { id: "emoji", label: "Emojis", Icono: Smile },
-  { id: "mention", label: "Mención", Icono: AtSign },
-  { id: "hashtag", label: "Etiqueta", Icono: Hash },
-  { id: "location", label: "Ubicación", Icono: MapPin },
-  { id: "question", label: "Pregunta", Icono: HelpCircle },
-  { id: "poll", label: "Encuesta", Icono: ListChecks }
-];
+// Cada icono del raíl abre lo suyo y nada más. `panel` es justo eso: el que
+// está abierto, sin botones de otras secciones dentro.
+const PANELES_STICKER = ["emojis", "mencion", "etiqueta", "ubicacion", "pregunta", "encuesta"];
+const TIPO_POR_PANEL = { etiqueta: "hashtag", ubicacion: "location", pregunta: "question" };
 
 // Banco de emojis: se añaden como sticker propio (el servidor ya los acepta)
 // en vez de meterse en el texto, para que se puedan mover de franja.
@@ -33,7 +29,7 @@ const EMOJIS = [
   "📸", "🎬", "🎵", "🍕", "☕", "🌮", "🍻", "🏆"
 ];
 
-const PLACEHOLDER_STICKER = { hashtag: "tema", location: "Tlaquepaque", question: "¿Qué te parece?" };
+const PLACEHOLDER_STICKER = { etiqueta: "tema", ubicacion: "Tlaquepaque", pregunta: "¿Qué te parece?" };
 
 // El servidor solo acepta tres franjas (`position`), no coordenadas libres: así
 // un sticker nunca queda fuera del marco en una pantalla pequeña.
@@ -115,7 +111,6 @@ export default function StoryCreator({ open, onClose, onCreated }) {
   const [error, setError] = useState("");
   // Stickers y música (bloque 1.3).
   const [stickers, setStickers] = useState([]);
-  const [stickerTipo, setStickerTipo] = useState("emoji");
   const [stickerTexto, setStickerTexto] = useState("");
   const [encuestaPregunta, setEncuestaPregunta] = useState("");
   const [encuestaOpciones, setEncuestaOpciones] = useState(["", ""]);
@@ -154,7 +149,6 @@ export default function StoryCreator({ open, onClose, onCreated }) {
     setError("");
     setUploading(false);
     setStickers([]);
-    setStickerTipo("emoji");
     setStickerTexto("");
     setBusquedaAmigo("");
     setAmigos([]);
@@ -191,7 +185,7 @@ export default function StoryCreator({ open, onClose, onCreated }) {
   // Mencionar como en Facebook/TikTok: escribes y eliges de la lista, no hay
   // que saberse el usuario de memoria.
   useEffect(() => {
-    if (panel !== "stickers" || stickerTipo !== "mention") return undefined;
+    if (panel !== "mencion") return undefined;
     const termino = busquedaAmigo.trim();
     if (termino.length < 2) {
       setAmigos([]);
@@ -214,7 +208,7 @@ export default function StoryCreator({ open, onClose, onCreated }) {
       cancelado = true;
       clearTimeout(temporizador);
     };
-  }, [panel, stickerTipo, busquedaAmigo]);
+  }, [panel, busquedaAmigo]);
 
   useEffect(() => {
     return () => {
@@ -263,7 +257,7 @@ export default function StoryCreator({ open, onClose, onCreated }) {
 
   function agregarSticker() {
     if (stickers.length >= 12) return;
-    if (stickerTipo === "poll") {
+    if (panel === "encuesta") {
       const opciones = encuestaOpciones.map((opcion) => opcion.trim()).filter(Boolean).slice(0, 4);
       if (!encuestaPregunta.trim() || opciones.length < 2) {
         setError("Una encuesta necesita una pregunta y al menos dos opciones.");
@@ -277,7 +271,7 @@ export default function StoryCreator({ open, onClose, onCreated }) {
     }
     const limpio = stickerTexto.trim().replace(/^[@#]+/, "");
     if (!limpio) return;
-    setStickers((actual) => [...actual, { type: stickerTipo, text: limpio, position: "centro" }]);
+    setStickers((actual) => [...actual, { type: TIPO_POR_PANEL[panel] || "question", text: limpio, position: "centro" }]);
     setStickerTexto("");
     setError("");
   }
@@ -421,38 +415,49 @@ export default function StoryCreator({ open, onClose, onCreated }) {
 
   // El bloque de stickers sirve en los dos pasos: en el 1 para colocarlo sobre
   // la foto, en el 2 para repasar la lista.
-  const constructorStickers = (
-    <fieldset className="k-story-stickers" style={{ borderColor: "rgba(255,255,255,0.16)" }}>
-      <legend>Stickers</legend>
-      <p className="k-muted">
-        Tres franjas —arriba, centro, abajo—: arrástralos sobre la foto o muévelos con las flechas.
-      </p>
-      <div
-        role="group"
-        aria-label="Tipo de sticker"
-        style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 6 }}
-      >
-        {STICKER_TIPOS.map(({ id, label, Icono }) => (
-          <button
-            key={id}
-            type="button"
-            className="k-button k-button-ghost"
-            aria-pressed={stickerTipo === id}
-            onClick={() => setStickerTipo(id)}
-            style={{ display: "inline-flex", alignItems: "center", gap: 6, whiteSpace: "nowrap", flex: "0 0 auto" }}
-          >
-            <IconoCromo Icono={Icono} size={16} />
-            {label}
-          </button>
-        ))}
-      </div>
+  const panelAbierto = PANELES_STICKER.includes(panel);
+  const listaStickers = stickers.length > 0 && (
+    <ul className="k-story-sticker-list" style={{ marginTop: 8 }}>
+      {stickers.map((sticker, indice) => (
+        <li key={`${sticker.type}-${indice}`}>
+          <span>{textoSticker(sticker)}<small className="k-muted"> · {sticker.position || "centro"}</small></span>
+          <span style={{ display: "inline-flex", gap: 2 }}>
+            <button
+              type="button"
+              className="k-button k-button-ghost"
+              onClick={() => moverSticker(indice, -1)}
+              aria-label={`Subir sticker ${sticker.text}`}
+              disabled={(sticker.position || "centro") === "arriba"}
+            >
+              <ChevronUp size={14} />
+            </button>
+            <button
+              type="button"
+              className="k-button k-button-ghost"
+              onClick={() => moverSticker(indice, 1)}
+              aria-label={`Bajar sticker ${sticker.text}`}
+              disabled={(sticker.position || "centro") === "abajo"}
+            >
+              <ChevronDown size={14} />
+            </button>
+            <button type="button" className="k-comment-delete" onClick={() => quitarSticker(indice)} aria-label={`Quitar sticker ${sticker.text}`}>
+              ×
+            </button>
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
 
-      <div className="k-story-sticker-add">
-      {stickerTipo === "emoji" ? (
+  // Lo que sale al pulsar cada icono: solo eso, sin textos ni botones de otras
+  // secciones.
+  const contenidoPanel = (
+    <div style={{ display: "grid", gap: 8, minWidth: 0 }}>
+      {panel === "emojis" && (
         <div
           role="group"
           aria-label="Banco de emojis"
-          style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(38px, 1fr))", gap: 4, maxHeight: 148, overflowY: "auto" }}
+          style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(42px, 1fr))", gap: 6, width: "100%", maxHeight: "46vh", overflowY: "auto" }}
         >
           {EMOJIS.map((emoji) => (
             <button
@@ -460,13 +465,15 @@ export default function StoryCreator({ open, onClose, onCreated }) {
               type="button"
               onClick={() => agregarEmoji(emoji)}
               aria-label={`Añadir emoji ${emoji}`}
-              style={{ fontSize: "1.25rem", lineHeight: 1, padding: "6px 0", borderRadius: 10, border: "1px solid rgba(255,255,255,0.12)", background: "rgba(255,255,255,0.05)", cursor: "pointer" }}
+              style={{ fontSize: "1.3rem", lineHeight: 1, padding: "8px 0", borderRadius: 12, border: "1px solid rgba(255,255,255,0.12)", background: "rgba(255,255,255,0.06)", cursor: "pointer" }}
             >
               {emoji}
             </button>
           ))}
         </div>
-      ) : stickerTipo === "mention" ? (
+      )}
+
+      {panel === "mencion" && (
         <div style={{ display: "grid", gap: 6 }}>
           <input
             value={busquedaAmigo}
@@ -497,86 +504,63 @@ export default function StoryCreator({ open, onClose, onCreated }) {
             </ul>
           )}
         </div>
-      ) : stickerTipo === "poll" ? (
-          <div className="k-story-poll-builder">
+      )}
+
+      {(panel === "etiqueta" || panel === "ubicacion" || panel === "pregunta") && (
+        <div style={{ display: "grid", gap: 6 }}>
+          <input
+            value={stickerTexto}
+            onChange={(event) => setStickerTexto(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                agregarSticker();
+              }
+            }}
+            maxLength={120}
+            placeholder={PLACEHOLDER_STICKER[panel] || ""}
+            aria-label="Texto del sticker"
+          />
+          <button type="button" className="k-button k-button-secondary" onClick={agregarSticker} disabled={stickers.length >= 12}>
+            Añadir
+          </button>
+        </div>
+      )}
+
+      {panel === "encuesta" && (
+        <div style={{ display: "grid", gap: 6 }}>
+          <input
+            value={encuestaPregunta}
+            onChange={(event) => setEncuestaPregunta(event.target.value)}
+            maxLength={120}
+            placeholder="Pregunta"
+            aria-label="Pregunta de la encuesta"
+          />
+          {encuestaOpciones.map((opcion, indice) => (
             <input
-              value={encuestaPregunta}
-              onChange={(event) => setEncuestaPregunta(event.target.value)}
-              maxLength={120}
-              placeholder="Pregunta"
-              aria-label="Pregunta de la encuesta"
+              key={indice}
+              value={opcion}
+              onChange={(event) => setEncuestaOpciones((actual) => actual.map((item, posicion) => (posicion === indice ? event.target.value : item)))}
+              maxLength={40}
+              placeholder={`Opción ${indice + 1}`}
+              aria-label={`Opción ${indice + 1} de la encuesta`}
             />
-            {encuestaOpciones.map((opcion, indice) => (
-              <input
-                key={indice}
-                value={opcion}
-                onChange={(event) => setEncuestaOpciones((actual) => actual.map((item, posicion) => (posicion === indice ? event.target.value : item)))}
-                maxLength={40}
-                placeholder={`Opción ${indice + 1}`}
-                aria-label={`Opción ${indice + 1} de la encuesta`}
-              />
-            ))}
+          ))}
+          <div style={{ display: "flex", gap: 6 }}>
             {encuestaOpciones.length < 4 && (
               <button type="button" className="k-button k-button-ghost" onClick={() => setEncuestaOpciones((actual) => [...actual, ""])}>
                 Añadir opción
               </button>
             )}
+            <button type="button" className="k-button k-button-secondary" onClick={agregarSticker} disabled={stickers.length >= 12}>
+              Añadir
+            </button>
           </div>
-        ) : (
-          <input
-            value={stickerTexto}
-            onChange={(event) => setStickerTexto(event.target.value)}
-            maxLength={120}
-            placeholder={PLACEHOLDER_STICKER[stickerTipo] || ""}
-            aria-label="Texto del sticker"
-          />
-        )}
-
-        {stickerTipo !== "emoji" && stickerTipo !== "mention" && (
-          <button type="button" className="k-button k-button-secondary" onClick={agregarSticker} disabled={stickers.length >= 12}>
-            Añadir
-          </button>
-        )}
-      </div>
-
-      {stickers.length > 0 && (
-        <ul className="k-story-sticker-list">
-          {stickers.map((sticker, indice) => (
-            <li key={`${sticker.type}-${indice}`}>
-              <span>
-                <strong>{sticker.type === "poll" ? "Encuesta" : sticker.type}</strong>{" "}
-                {sticker.text}
-                {sticker.type === "poll" ? ` · ${sticker.options.join(" / ")}` : ""}
-                <small className="k-muted"> · {sticker.position || "centro"}</small>
-              </span>
-              <span style={{ display: "inline-flex", gap: 2 }}>
-                <button
-                  type="button"
-                  className="k-button k-button-ghost"
-                  onClick={() => moverSticker(indice, -1)}
-                  aria-label={`Subir sticker ${sticker.text}`}
-                  disabled={(sticker.position || "centro") === "arriba"}
-                >
-                  <ChevronUp size={14} />
-                </button>
-                <button
-                  type="button"
-                  className="k-button k-button-ghost"
-                  onClick={() => moverSticker(indice, 1)}
-                  aria-label={`Bajar sticker ${sticker.text}`}
-                  disabled={(sticker.position || "centro") === "abajo"}
-                >
-                  <ChevronDown size={14} />
-                </button>
-                <button type="button" className="k-comment-delete" onClick={() => quitarSticker(indice)} aria-label={`Quitar sticker ${sticker.text}`}>
-                  ×
-                </button>
-              </span>
-            </li>
-          ))}
-        </ul>
+        </div>
       )}
-    </fieldset>
+
+      {listaStickers}
+    </div>
   );
 
   return createPortal(
@@ -726,8 +710,11 @@ export default function StoryCreator({ open, onClose, onCreated }) {
             transform: "translateY(-50%)",
             zIndex: 25,
             display: "grid",
-            gap: 12,
-            justifyItems: "center"
+            gap: 8,
+            justifyItems: "center",
+            maxHeight: "72vh",
+            overflowY: "auto",
+            paddingRight: 2
           }}
         >
           {previewUrl && (
@@ -758,15 +745,25 @@ export default function StoryCreator({ open, onClose, onCreated }) {
               </span>
             </label>
           )}
-          <BotonRail
-            etiqueta="Stickers"
-            Icono={SmilePlus}
-            activo={panel === "stickers"}
-            onClick={() => {
-              setPanel((actual) => (actual === "stickers" ? "" : "stickers"));
-              setPaso(1);
-            }}
-          />
+          {[
+            { panel: "emojis", etiqueta: "Emojis", Icono: Smile },
+            { panel: "mencion", etiqueta: "Mención", Icono: AtSign },
+            { panel: "etiqueta", etiqueta: "Etiqueta", Icono: Hash },
+            { panel: "ubicacion", etiqueta: "Ubicación", Icono: MapPin },
+            { panel: "pregunta", etiqueta: "Pregunta", Icono: HelpCircle },
+            { panel: "encuesta", etiqueta: "Encuesta", Icono: ListChecks }
+          ].map(({ panel: id, etiqueta, Icono }) => (
+            <BotonRail
+              key={id}
+              etiqueta={etiqueta}
+              Icono={Icono}
+              activo={panel === id}
+              onClick={() => {
+                setPaso(1);
+                setPanel((actual) => (actual === id ? "" : id));
+              }}
+            />
+          ))}
           <BotonRail
             etiqueta="Texto"
             Icono={Type}
@@ -778,16 +775,6 @@ export default function StoryCreator({ open, onClose, onCreated }) {
             }}
           />
           <BotonRail
-            etiqueta={`Audiencia (${etiquetaAudiencia})`}
-            Icono={Globe2}
-            activo={audienciaAbierta}
-            onClick={() => {
-              setPaso(2);
-              setPanel("");
-              setAudienciaAbierta((abierta) => !abierta);
-            }}
-          />
-          <BotonRail
             etiqueta="Música"
             Icono={Music}
             activo={panel === "musica"}
@@ -795,6 +782,16 @@ export default function StoryCreator({ open, onClose, onCreated }) {
               setPaso(2);
               setPanel("musica");
               setTimeout(() => musicaRef.current?.focus(), 0);
+            }}
+          />
+          <BotonRail
+            etiqueta={`Audiencia (${etiquetaAudiencia})`}
+            Icono={Globe2}
+            activo={audienciaAbierta}
+            onClick={() => {
+              setPaso(2);
+              setPanel("");
+              setAudienciaAbierta((abierta) => !abierta);
             }}
           />
         </nav>
@@ -815,9 +812,20 @@ export default function StoryCreator({ open, onClose, onCreated }) {
               padding: "0 12px"
             }}
           >
-            {panel === "stickers" && (
-              <div style={{ position: "absolute", left: 12, right: 68, bottom: 56, maxHeight: "52vh", overflowY: "auto", padding: 10, borderRadius: 14, background: "rgba(8, 8, 12, 0.92)", border: "1px solid rgba(255,255,255,0.14)" }}>
-                {constructorStickers}
+            {panelAbierto && (
+              <div
+                style={{
+                  position: "absolute",
+                  left: 12,
+                  right: 68,
+                  bottom: 56,
+                  padding: 10,
+                  borderRadius: 14,
+                  background: "rgba(8, 8, 12, 0.94)",
+                  border: "1px solid rgba(255,255,255,0.14)"
+                }}
+              >
+                {contenidoPanel}
               </div>
             )}
             {previewUrl && (
@@ -948,7 +956,7 @@ export default function StoryCreator({ open, onClose, onCreated }) {
               </select>
             </label>
 
-            {panel === "stickers" && constructorStickers}
+            {panelAbierto && contenidoPanel}
 
             <fieldset className="k-story-music" style={{ borderColor: "rgba(255,255,255,0.16)" }}>
               <legend>Música</legend>

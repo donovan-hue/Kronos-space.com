@@ -29,6 +29,27 @@ test("historias persisten media propia, audiencia acotada y expiración obligato
   assert.equal(Story.schema.path("replies.text").options.maxlength, 1000);
 });
 
+test("la historia guarda el encuadre con el que se verá a pantalla completa", () => {
+  // A pantalla completa la media se recorta: sin este punto, la vista previa
+  // del creador mentía.
+  assert.equal(Story.schema.path("media.focalPoint.x").options.default, 0.5);
+  assert.equal(Story.schema.path("media.focalPoint.y").options.max, 1);
+
+  const parsed = parseStoryPayload({
+    media: { url: "/uploads/media/a.jpg", mimeType: "image/jpeg", focalPoint: { x: 0.25, y: 0.75 } }
+  });
+  assert.deepEqual(parsed.media.focalPoint, { x: 0.25, y: 0.75 });
+
+  // Basura o fuera de rango: al centro, sin rechazar la historia.
+  const raro = parseStoryPayload({
+    media: { url: "/uploads/media/a.jpg", mimeType: "image/jpeg", focalPoint: { x: 9, y: "no" } }
+  });
+  assert.deepEqual(raro.media.focalPoint, { x: 1, y: 0.5 });
+
+  const sin = parseStoryPayload({ media: { url: "/uploads/media/a.jpg", mimeType: "image/jpeg" } });
+  assert.deepEqual(sin.media.focalPoint, { x: 0.5, y: 0.5 });
+});
+
 test("parser de historias exige media de Kronos, tipo válido y audiencia conocida", () => {
   assert.match(parseStoryPayload({ media: { url: "" } }).error, /imagen o un video/);
   assert.match(parseStoryPayload({ media: { url: "https://cdn.terceros/x.mp4", type: "video" } }).error, /debe estar en Kronos/);
@@ -40,7 +61,7 @@ test("parser de historias exige media de Kronos, tipo válido y audiencia conoci
     audience: { type: "circle", circleId }
   });
   assert.equal(parsed.error, undefined);
-  assert.deepEqual(parsed.media, { url: "/uploads/media/a.webp", type: "image", mimeType: "image/webp", size: 1200, alt: "Un amanecer" });
+  assert.deepEqual(parsed.media, { url: "/uploads/media/a.webp", type: "image", mimeType: "image/webp", size: 1200, alt: "Un amanecer", focalPoint: { x: 0.5, y: 0.5 } });
   assert.equal(parsed.caption, "Buenos días");
   assert.deepEqual(parsed.audience, { type: "circle", circleId });
 

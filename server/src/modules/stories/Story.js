@@ -64,6 +64,13 @@ const storyMediaSchema = new mongoose.Schema(
       default: "",
       trim: true,
       maxlength: MAX_ALT_LENGTH
+    },
+    // Encuadre elegido al crear la historia: el punto del medio que debe
+    // quedar en el centro cuando la historia ocupa toda la pantalla. Sin esto,
+    // la vista previa mentía: se veía una cosa y se publicaba otra.
+    focalPoint: {
+      x: { type: Number, default: 0.5, min: 0, max: 1 },
+      y: { type: Number, default: 0.5, min: 0, max: 1 }
     }
   },
   { _id: false }

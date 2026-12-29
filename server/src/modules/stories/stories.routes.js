@@ -168,6 +168,22 @@ async function resolveStoryMusic(value) {
   };
 }
 
+/**
+ * Enfoque del medio: el punto (0..1) que queda en el centro al recortar la
+ * historia a pantalla completa. Cualquier valor fuera de rango o no numérico
+ * cae al centro; nunca se rechaza la historia por esto.
+ */
+function normalizarFocalPoint(value) {
+  const x = Number(value?.x);
+  const y = Number(value?.y);
+  const acotar = (n) => Math.round(Math.min(1, Math.max(0, n)) * 1000) / 1000;
+
+  return {
+    x: Number.isFinite(x) ? acotar(x) : 0.5,
+    y: Number.isFinite(y) ? acotar(y) : 0.5
+  };
+}
+
 function parseStoryPayload(body = {}) {
   const rawMedia = body?.media && typeof body.media === "object" ? body.media : null;
   const url = typeof rawMedia?.url === "string" ? rawMedia.url.trim() : "";
@@ -207,7 +223,7 @@ function parseStoryPayload(body = {}) {
   if (stickers.error) return { error: stickers.error };
 
   return {
-    media: { url, type, mimeType, size: Number(rawMedia.size) || 0, alt },
+    media: { url, type, mimeType, size: Number(rawMedia.size) || 0, alt, focalPoint: normalizarFocalPoint(rawMedia.focalPoint) },
     caption,
     audience,
     interactions,
@@ -258,7 +274,8 @@ function normalizeStory(story, viewerId = "") {
       url: story.media?.url || "",
       type: story.media?.type || "image",
       mimeType: story.media?.mimeType || "",
-      alt: story.media?.alt || ""
+      alt: story.media?.alt || "",
+      focalPoint: normalizarFocalPoint(story.media?.focalPoint)
     },
     caption: story.caption || "",
     reactions: summarizeReactions(story.reactions, viewer),
@@ -957,3 +974,4 @@ module.exports = router;
 module.exports.parseStoryPayload = parseStoryPayload;
 module.exports.normalizeStory = normalizeStory;
 module.exports.normalizeStoryAudience = normalizeStoryAudience;
+module.exports.normalizarFocalPoint = normalizarFocalPoint;
